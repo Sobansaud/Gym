@@ -1,0 +1,6 @@
+{
+  "name": "IronPulse Gym Manager",
+  "description": "Gym Attendance Management System for tracking members, monthly PKR fees, renewal schedules, ID cards, and daily attendance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,132 @@
+import { MembershipStatus } from '../types/gym';
+
+export function toDateStr(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getTodayStr(): string {
+  return toDateStr(new Date());
+}
+
+export function getMonthKey(year: number, monthIndex0: number): string {
+  return `${year}-${String(monthIndex0 + 1).padStart(2, '0')}`;
+}
+
+export function parseDateStr(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+
+export function addDaysToDateStr(dateStr: string, days: number): string {
+  const dt = parseDateStr(dateStr);
+  dt.setDate(dt.getDate() + days);
+  return toDateStr(dt);
+}
+
+export function addMonthsToDateStr(dateStr: string, months: number): string {
+  const dt = parseDateStr(dateStr);
+  const targetDay = dt.getDate();
+  dt.setMonth(dt.getMonth() + months);
+  if (dt.getDate() !== targetDay) {
+    dt.setDate(0);
+  }
+  return toDateStr(dt);
+}
+
+/**
+ * Positive => days remaining until renewalDate.
+ * 0 => renews today.
+ * Negative => days overdue.
+ */
+export function getDaysUntil(dateStr: string, fromDateStr: string = getTodayStr()): number {
+  const target = parseDateStr(dateStr);
+  const from = parseDateStr(fromDateStr);
+  const diffMs = target.getTime() - from.getTime();
+  return Math.round(diffMs / (1000 * 60 * 60 * 24));
+}
+
+export function computeEffectiveStatus(
+  renewalDate: string,
+  storedStatus: MembershipStatus,
+  todayStr: string = getTodayStr()
+): MembershipStatus {
+  if (storedStatus === 'Inactive') return 'Inactive';
+  if (!renewalDate) return storedStatus;
+  return renewalDate < todayStr ? 'Expired' : 'Active';
+}
+
+export function calculateStatusFromRenewal(
+  renewalDate: string,
+  todayStr: string = getTodayStr()
+): MembershipStatus {
+  return renewalDate < todayStr ? 'Expired' : 'Active';
+}
+
+export function isExpiringSoon(
+  renewalDate: string,
+  status: MembershipStatus,
+  withinDays: number = 7,
+  todayStr: string = getTodayStr()
+): boolean {
+  if (status === 'Inactive') return false;
+  const days = getDaysUntil(renewalDate, todayStr);
+  return days >= 0 && days <= withinDays;
+}
+
+export function formatDisplayDate(dateStr: string): string {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr || '—';
+  const dt = parseDateStr(dateStr);
+  return dt.toLocaleDateString('en-PK', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatPKR(amount: number): string {
+  const safe = Number.isFinite(amount) ? amount : 0;
+  return `PKR ${safe.toLocaleString('en-PK')}`;
+}
+
+export interface CalendarCell {
+  dateStr: string | null;
+  dayNumber: number | null;
+  isToday: boolean;
+}
+
+export function buildMonthCalendarCells(year: number, monthIndex0: number): CalendarCell[] {
+  const firstDay = new Date(year, monthIndex0, 1);
+  const totalDays = new Date(year, monthIndex0 + 1, 0).getDate();
+  // Monday-first grid (0 = Mon ... 6 = Sun)
+  const jsWeekday = firstDay.getDay(); // 0=Sun..6=Sat
+  const leadingEmpty = (jsWeekday + 6) % 7;
+  const today = getTodayStr();
+  const monthKey = getMonthKey(year, monthIndex0);
+
+  const cells: CalendarCell[] = [];
+  for (let i = 0; i < leadingEmpty; i++) {
+    cells.push({ dateStr: null, dayNumber: null, isToday: false });
+  }
+  for (let d = 1; d <= totalDays; d++) {
+    const dateStr = `${monthKey}-${String(d).padStart(2, '0')}`;
+    cells.push({
+      dateStr,
+      dayNumber: d,
+      isToday: dateStr === today,
+    });
+  }
+  while (cells.length % 7 !== 0) {
+    cells.push({ dateStr: null, dayNumber: null, isToday: false });
+  }
+  return cells;
+}
+
+export function getMonthLabel(year: number, monthIndex0: number): string {
+  return new Date(year, monthIndex0, 1).toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+}
