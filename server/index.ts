@@ -320,7 +320,29 @@ function addOneMonthStr(dateStr: string): string {
   return `${yyyy}-${mm}-${dd}`;
 }
 
-// Mark member inactive (moves to Expired list)
+// Mark member expired (moves to Expired Members list)
+app.patch('/api/members/:memberId/expire', async (req, res) => {
+  const id = req.params.memberId;
+  try {
+    const result = await pool.query(
+      `UPDATE members SET
+        status = 'Expired',
+        updated_at = NOW()
+      WHERE member_id = $1
+      RETURNING *`,
+      [id]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    res.json(mapMemberRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Mark member inactive (moves to Inactive list)
 app.patch('/api/members/:memberId/inactive', async (req, res) => {
   const id = req.params.memberId;
   try {
@@ -678,6 +700,38 @@ app.post('/api/member-payments', async (req, res) => {
   }
 });
 
+// Update a member payment
+app.put('/api/member-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { memberId, amount, note = '' } = req.body;
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  try {
+    const result = await pool.query(
+      `UPDATE member_payments SET
+        member_id = COALESCE($2, member_id),
+        amount = $3,
+        note = $4
+      WHERE id = $1
+      RETURNING id`,
+      [id, memberId || null, amt, String(note).slice(0, 200)]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Payment record not found.' });
+      return;
+    }
+    const full = await pool.query(
+      `SELECT mp.*, m.full_name, m.phone
+       FROM member_payments mp
+       JOIN members m ON m.member_id = mp.member_id
+       WHERE mp.id = $1`,
+      [id]
+    );
+    res.json(mapMemberPaymentRow(full.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // Delete a member payment
 app.delete('/api/member-payments/:id', async (req, res) => {
   const id = Number(req.params.id);
@@ -743,6 +797,36 @@ app.post('/api/beverage-sales', async (req, res) => {
   }
 });
 
+// Update beverage / protein sale
+app.put('/api/beverage-sales/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { category, itemName = '', quantity = 1, amount } = req.body;
+  const validCat = category === 'Drinks' || category === 'Proteins' ? category : 'Water';
+  const qty = Math.max(1, Math.round(Number(quantity) || 1));
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const label = String(itemName || '').trim() || validCat;
+
+  try {
+    const result = await pool.query(
+      `UPDATE beverage_sales SET
+        category = $2,
+        item_name = $3,
+        quantity = $4,
+        amount = $5
+      WHERE id = $1
+      RETURNING *`,
+      [id, validCat, label, qty, amt]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Sale record not found.' });
+      return;
+    }
+    res.json(mapBeverageRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // Delete beverage / protein sale
 app.delete('/api/beverage-sales/:id', async (req, res) => {
   const id = Number(req.params.id);
@@ -758,6 +842,105 @@ app.delete('/api/beverage-sales/:id', async (req, res) => {
   }
 });
 
+function mapStaffPaymentRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    staffName: row.staff_name as string,
+    phone: row.phone as string,
+    amount: Number(row.amount ?? 0),
+    paymentDate: row.payment_date as string,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+// List staff payments by date
+app.get('/api/staff-payments', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const result = await pool.query(
+      'SELECT * FROM staff_payments WHERE payment_date = $1 ORDER BY created_at DESC',
+      [dateStr]
+    );
+    res.json(result.rows.map(mapStaffPaymentRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Add staff payment
+app.post('/api/staff-payments', async (req, res) => {
+  const { staffName, phone, amount, paymentDate } = req.body;
+  const name = String(staffName || '').trim();
+  const phoneStr = String(phone || '').trim();
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const date = paymentDate || new Date().toISOString().slice(0, 10);
+
+  if (!name || !phoneStr) {
+    res.status(400).json({ error: 'Staff name and phone number are required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO staff_payments (staff_name, phone, amount, payment_date)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [name, phoneStr, amt, date]
+    );
+    res.status(201).json(mapStaffPaymentRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Update staff payment
+app.put('/api/staff-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { staffName, phone, amount } = req.body;
+  const name = String(staffName || '').trim();
+  const phoneStr = String(phone || '').trim();
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+
+  if (!name || !phoneStr) {
+    res.status(400).json({ error: 'Staff name and phone number are required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE staff_payments SET
+        staff_name = $2,
+        phone = $3,
+        amount = $4
+      WHERE id = $1
+      RETURNING *`,
+      [id, name, phoneStr, amt]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Staff payment not found.' });
+      return;
+    }
+    res.json(mapStaffPaymentRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Delete staff payment
+app.delete('/api/staff-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query('DELETE FROM staff_payments WHERE id = $1', [id]);
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Staff payment not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // Grand total summary (today & date-wise range)
 app.get('/api/grand-total', async (req, res) => {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -765,7 +948,7 @@ app.get('/api/grand-total', async (req, res) => {
   const toDate = String(req.query.to || fromDate);
 
   try {
-    const [mpRes, wiRes, bevRes] = await Promise.all([
+    const [mpRes, wiRes, bevRes, spRes] = await Promise.all([
       pool.query(
         `SELECT mp.*, m.full_name, m.phone
          FROM member_payments mp
@@ -786,6 +969,12 @@ app.get('/api/grand-total', async (req, res) => {
          ORDER BY sale_date DESC, created_at DESC`,
         [fromDate, toDate]
       ),
+      pool.query(
+        `SELECT * FROM staff_payments
+         WHERE payment_date >= $1 AND payment_date <= $2
+         ORDER BY payment_date DESC, created_at DESC`,
+        [fromDate, toDate]
+      ),
     ]);
 
     res.json({
@@ -794,6 +983,7 @@ app.get('/api/grand-total', async (req, res) => {
       memberPayments: mpRes.rows.map(mapMemberPaymentRow),
       walkIns: wiRes.rows.map(mapWalkInRow),
       beverageSales: bevRes.rows.map(mapBeverageRow),
+      staffPayments: spRes.rows.map(mapStaffPaymentRow),
     });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

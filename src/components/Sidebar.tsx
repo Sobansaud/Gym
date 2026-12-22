@@ -1,7 +1,8 @@
-import { CalendarCheck, CalendarClock, Coins, Database, Dumbbell, UserPlus, Users, Wallet, X } from 'lucide-react';
-import { NavSection } from '../types/gym';
+import { CalendarCheck, CalendarClock, Coins, Database, Dumbbell, LogOut, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { NavSection, UserRole } from '../types/gym';
 
 interface SidebarProps {
+  role: UserRole;
   activeNav: NavSection;
   gymName: string;
   totalMembersCount: number;
@@ -9,9 +10,11 @@ interface SidebarProps {
   mobileOpen: boolean;
   onCloseMobile: () => void;
   onNavigate: (section: NavSection) => void;
+  onExitPortal: () => void;
 }
 
 export function Sidebar({
+  role,
   activeNav,
   gymName,
   totalMembersCount,
@@ -19,6 +22,7 @@ export function Sidebar({
   mobileOpen,
   onCloseMobile,
   onNavigate,
+  onExitPortal,
 }: SidebarProps) {
   const navItems: {
     id: NavSection;
@@ -28,7 +32,7 @@ export function Sidebar({
   }[] = [
     {
       id: 'members-hub',
-      label: 'Add/Edit/Remove Members',
+      label: 'Add/Edit Members',
       icon: UserPlus,
     },
     {
@@ -49,7 +53,7 @@ export function Sidebar({
     },
     {
       id: 'payment-date-section',
-      label: 'Payment Date',
+      label: 'Membership Date',
       icon: CalendarClock,
     },
     {
@@ -74,9 +78,14 @@ export function Sidebar({
           <div className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center shrink-0">
             <Dumbbell className="w-4 h-4" />
           </div>
-          <span className="font-display font-bold text-base text-white truncate">
-            {gymName || 'IronPulse Gym'}
-          </span>
+          <div className="min-w-0">
+            <span className="block font-display font-bold text-sm text-white truncate">
+              {gymName || 'Tough Gym Fitness'}
+            </span>
+            <span className="block text-[11px] font-mono uppercase text-zinc-400">
+              {role === 'admin' ? 'Admin Dashboard' : 'Staff Dashboard'}
+            </span>
+          </div>
         </div>
         <button
           type="button"
@@ -121,8 +130,8 @@ export function Sidebar({
         })}
       </nav>
 
-      {/* Footer / Database Status */}
-      <div className="p-3 border-t border-white/10 shrink-0">
+      {/* Footer / Database Status & Switch Portal */}
+      <div className="p-3 border-t border-white/10 space-y-2 shrink-0">
         <div className="px-3 py-2 rounded-lg bg-[#181B22] border border-white/8 flex items-center gap-2.5">
           <Database className="w-4 h-4 text-zinc-400 shrink-0" />
           <div className="min-w-0">
@@ -130,6 +139,15 @@ export function Sidebar({
             <p className="text-[11px] font-mono text-zinc-400 truncate">db: gym</p>
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={onExitPortal}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
+        >
+          <LogOut className="w-3.5 h-3.5" />
+          <span>{role === 'admin' ? 'Logout Admin' : 'Switch Dashboard'}</span>
+        </button>
       </div>
     </div>
   );

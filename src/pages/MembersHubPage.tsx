@@ -13,11 +13,12 @@ import {
   getDaysUntil,
   getTodayStr,
 } from '../lib/dateUtils';
-import { Member, MembersHubTab } from '../types/gym';
+import { Member, MembersHubTab, UserRole } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
 import { AddEditMemberPage } from './AddEditMemberPage';
 
 interface MembersHubPageProps {
+  role: UserRole;
   activeTab: MembersHubTab;
   onTabChange: (tab: MembersHubTab) => void;
   members: Member[];
@@ -30,6 +31,7 @@ interface MembersHubPageProps {
 }
 
 export function MembersHubPage({
+  role,
   activeTab,
   onTabChange,
   members,

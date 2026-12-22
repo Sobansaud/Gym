@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Search,
   Users,
+  XCircle,
 } from 'lucide-react';
 import {
   computeEffectiveStatus,
@@ -30,7 +31,7 @@ interface MembersDirectoryPageProps {
   loading: boolean;
   expiringSoonDays: number;
   onViewProfile: (memberId: string) => void;
-  onMarkInactive: (member: Member) => void;
+  onMarkExpired: (member: Member) => void;
   onGoToPayments: () => void;
 }
 
@@ -41,11 +42,12 @@ export function MembersDirectoryPage({
   loading,
   expiringSoonDays,
   onViewProfile,
-  onMarkInactive,
+  onMarkExpired,
   onGoToPayments,
 }: MembersDirectoryPageProps) {
   const todayStr = getTodayStr();
   const [search, setSearch] = useState('');
+  const [inactiveSearch, setInactiveSearch] = useState('');
 
   // Expired tab: Daily vs Month Wise
   const [expiredViewMode, setExpiredViewMode] = useState<'daily' | 'monthly'>('daily');
@@ -55,19 +57,18 @@ export function MembersDirectoryPage({
 
   const summary = useMemo(() => {
     let active = 0;
+    let inactive = 0;
     let expired = 0;
     members.forEach((m) => {
       const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
-      if (eff === 'Active') {
-        active++;
-      } else {
-        expired++;
-      }
+      if (eff === 'Active') active++;
+      else if (eff === 'Inactive') inactive++;
+      else expired++;
     });
-    return { totalActive: active, expired };
+    return { totalActive: active, inactive, expired };
   }, [members, todayStr]);
 
-  // Total Members tab shows Active members (clicking Inactive moves them to Expired & removes from Total)
+  // Tab 1: Total Members (Active only)
   const filteredTotalMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return members.filter((m) => {
@@ -84,20 +85,35 @@ export function MembersDirectoryPage({
     });
   }, [members, search, todayStr]);
 
+  // Tab 2: Inactive Members (auto-inactive after 12:00 AM midnight when renewalDate < todayStr without payment)
+  const filteredInactiveMembers = useMemo(() => {
+    const q = inactiveSearch.trim().toLowerCase();
+    return members
+      .filter((m) => {
+        const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+        if (eff !== 'Inactive') return false;
+        if (q) {
+          const hit =
+            m.fullName.toLowerCase().includes(q) ||
+            m.memberId.toLowerCase().includes(q) ||
+            m.phone.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
+  }, [members, inactiveSearch, todayStr]);
+
+  // Tab 3: Expired Members (manually marked Expired)
   const filteredExpiredMembers = useMemo(() => {
     const q = expiredSearch.trim().toLowerCase();
     return members
       .filter((m) => {
-        const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+        if (m.status !== 'Expired') return false;
         if (expiredViewMode === 'daily') {
-          const isExpiredOrInactive =
-            m.status === 'Inactive' ||
-            m.renewalDate < selectedDay ||
-            (selectedDay >= todayStr && eff === 'Expired');
-          if (!isExpiredOrInactive) return false;
+          if (m.renewalDate > selectedDay && m.status !== 'Expired') return false;
         } else {
           if (!m.renewalDate.startsWith(selectedMonth)) return false;
-          if (eff !== 'Expired' && eff !== 'Inactive') return false;
         }
 
         if (q) {
@@ -110,7 +126,7 @@ export function MembersDirectoryPage({
         return true;
       })
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
-  }, [members, expiredViewMode, selectedDay, selectedMonth, expiredSearch, todayStr]);
+  }, [members, expiredViewMode, selectedDay, selectedMonth, expiredSearch]);
 
   const expiredFeeSum = useMemo(
     () => filteredExpiredMembers.reduce((acc, m) => acc + (m.monthlyFee || 0), 0),
@@ -126,24 +142,28 @@ export function MembersDirectoryPage({
             Members Directory
           </h2>
           <p className="text-sm text-zinc-400 mt-0.5">
-            Active member profiles, fee records, and daily or month-wise expired tracking.
+            Active members, auto-inactive members (past midnight without payment), and expired members.
           </p>
         </div>
 
         {/* Summary KPIs */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-3 gap-2.5">
           <div className="gym-card rounded-xl px-4 py-2.5">
-            <p className="text-[11px] text-zinc-400">Active Total</p>
+            <p className="text-[11px] text-zinc-400">Active</p>
             <p className="text-lg font-bold font-mono tabular-nums text-white">{summary.totalActive}</p>
           </div>
           <div className="gym-card rounded-xl px-4 py-2.5">
-            <p className="text-[11px] text-zinc-400">Expired / Inactive</p>
+            <p className="text-[11px] text-zinc-400">Inactive</p>
+            <p className="text-lg font-bold font-mono tabular-nums text-zinc-200">{summary.inactive}</p>
+          </div>
+          <div className="gym-card rounded-xl px-4 py-2.5">
+            <p className="text-[11px] text-zinc-400">Expired</p>
             <p className="text-lg font-bold font-mono tabular-nums text-zinc-200">{summary.expired}</p>
           </div>
         </div>
       </div>
 
-      {/* 2 Tabs */}
+      {/* 3 Tabs: Total Members -> Inactive Members -> Expired Members */}
       <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
         <button
           type="button"
@@ -158,6 +178,22 @@ export function MembersDirectoryPage({
           <span>Total Members</span>
           <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
             {summary.totalActive}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onTabChange('inactive-members')}
+          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+            activeTab === 'inactive-members'
+              ? 'bg-zinc-100 text-zinc-950'
+              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+          }`}
+        >
+          <PauseCircle className="w-4 h-4" />
+          <span>Inactive Members</span>
+          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
+            {summary.inactive}
           </span>
         </button>
 
@@ -178,7 +214,7 @@ export function MembersDirectoryPage({
         </button>
       </div>
 
-      {/* TAB 1: Total Members (View & Inactive only, no Edit or Delete) */}
+      {/* TAB 1: Total Members (View & Expired button) */}
       {activeTab === 'total-members' && (
         <div className="space-y-4">
           <div className="relative max-w-md">
@@ -202,7 +238,7 @@ export function MembersDirectoryPage({
               <Users className="w-10 h-10 text-zinc-600 mx-auto" />
               <p className="text-sm font-medium text-white">No active members found</p>
               <p className="text-xs text-zinc-400">
-                Add members from the Add / Edit Members page or check Expired Members.
+                Add members from Add / Edit Members or check Inactive / Expired Members.
               </p>
             </div>
           ) : (
@@ -278,11 +314,11 @@ export function MembersDirectoryPage({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onMarkInactive(member)}
+                        onClick={() => onMarkExpired(member)}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer"
                       >
-                        <PauseCircle className="w-3.5 h-3.5" />
-                        <span>Inactive</span>
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Expired</span>
                       </button>
                     </div>
                   </div>
@@ -293,7 +329,98 @@ export function MembersDirectoryPage({
         </div>
       )}
 
-      {/* TAB 2: Expired Members (Daily & Month Wise) */}
+      {/* TAB 2: Inactive Members (Auto-inactive after midnight if unpaid) */}
+      {activeTab === 'inactive-members' && (
+        <div className="space-y-4">
+          <div className="relative max-w-md">
+            <Search className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={inactiveSearch}
+              onChange={(e) => setInactiveSearch(e.target.value)}
+              placeholder="Search inactive members by name, ID, or phone..."
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+            />
+          </div>
+
+          <div className="gym-card rounded-xl overflow-hidden">
+            {filteredInactiveMembers.length === 0 ? (
+              <div className="p-12 text-center space-y-2">
+                <PauseCircle className="w-10 h-10 text-zinc-500 mx-auto" />
+                <p className="text-sm font-medium text-white">No inactive members</p>
+                <p className="text-xs text-zinc-400">
+                  Members whose renewal date passes 12:00 AM without payment automatically appear here.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/8">
+                {filteredInactiveMembers.map((member) => {
+                  const daysOverdue = Math.max(0, Math.abs(getDaysUntil(member.renewalDate, todayStr)));
+                  return (
+                    <div
+                      key={member.memberId}
+                      className="px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-white/[0.02]"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
+                            {member.memberId}
+                          </span>
+                          <span className="text-sm font-bold text-white">
+                            {member.fullName}
+                          </span>
+                          <StatusLabel status="Inactive" />
+                          {daysOverdue > 0 && (
+                            <span className="text-xs font-mono text-zinc-400">
+                              ({daysOverdue}d past renewal)
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+                          <span className="font-mono">{member.phone}</span>
+                          <span>
+                            Fee:{' '}
+                            <span className="text-emerald-400 font-mono">
+                              {formatPKR(member.monthlyFee)}
+                            </span>
+                          </span>
+                          <span>
+                            Renewal Due:{' '}
+                            <span className="text-zinc-300 font-mono">
+                              {formatDisplayDate(member.renewalDate)}
+                            </span>
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={onGoToPayments}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white rounded-lg transition-colors cursor-pointer"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Pay &amp; Activate</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(member.memberId)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: Expired Members (Daily & Month Wise) */}
       {activeTab === 'expired-members' && (
         <div className="space-y-4">
           <div className="gym-card rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -400,10 +527,7 @@ export function MembersDirectoryPage({
                           <span className="text-sm font-bold text-white">
                             {member.fullName}
                           </span>
-                          <StatusLabel
-                            status={member.status === 'Inactive' ? 'Inactive' : 'Expired'}
-                            daysLeft={-daysOverdue}
-                          />
+                          <StatusLabel status="Expired" daysLeft={-daysOverdue} />
                         </div>
                         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
                           <span className="font-mono">{member.phone}</span>

@@ -10,6 +10,8 @@ import {
   MemberPayment,
   MemberPaymentInput,
   REGEX_PATTERNS,
+  StaffPayment,
+  StaffPaymentInput,
   WalkInCustomer,
   WalkInCustomerInput,
   WalkInPaymentMethod,
@@ -215,6 +217,15 @@ export async function uploadOrReplaceMemberCard(
     }),
   });
   emitMembersChanged();
+}
+
+export async function markMemberExpired(memberId: string): Promise<Member> {
+  const updated = await apiJson<Member>(
+    `/api/members/${encodeURIComponent(memberId)}/expire`,
+    { method: 'PATCH' }
+  );
+  emitMembersChanged();
+  return updated;
 }
 
 export async function markMemberInactive(memberId: string): Promise<Member> {
@@ -468,6 +479,18 @@ export async function createMemberPayment(
   return created;
 }
 
+export async function updateMemberPayment(
+  id: number,
+  input: MemberPaymentInput
+): Promise<MemberPayment> {
+  const updated = await apiJson<MemberPayment>(`/api/member-payments/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  emitPaymentsChanged();
+  return updated;
+}
+
 export async function deleteMemberPayment(id: number): Promise<void> {
   await apiJson<{ deleted: boolean }>(`/api/member-payments/${id}`, {
     method: 'DELETE',
@@ -516,6 +539,18 @@ export async function createBeverageSale(
   return created;
 }
 
+export async function updateBeverageSale(
+  id: number,
+  input: BeverageSaleInput
+): Promise<BeverageSale> {
+  const updated = await apiJson<BeverageSale>(`/api/beverage-sales/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  emitBeverageChanged();
+  return updated;
+}
+
 export async function deleteBeverageSale(id: number): Promise<void> {
   await apiJson<{ deleted: boolean }>(`/api/beverage-sales/${id}`, {
     method: 'DELETE',
@@ -529,6 +564,32 @@ export interface GrandTotalPayload {
   memberPayments: MemberPayment[];
   walkIns: WalkInCustomer[];
   beverageSales: BeverageSale[];
+  staffPayments: StaffPayment[];
+}
+
+export async function createStaffPayment(
+  input: StaffPaymentInput
+): Promise<StaffPayment> {
+  return apiJson<StaffPayment>('/api/staff-payments', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateStaffPayment(
+  id: number,
+  input: StaffPaymentInput
+): Promise<StaffPayment> {
+  return apiJson<StaffPayment>(`/api/staff-payments/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteStaffPayment(id: number): Promise<void> {
+  await apiJson<{ deleted: boolean }>(`/api/staff-payments/${id}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function fetchGrandTotal(

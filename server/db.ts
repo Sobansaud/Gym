@@ -97,5 +97,16 @@ export async function ensureSchema(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_beverage_sales_date ON beverage_sales(sale_date);
+
+    CREATE TABLE IF NOT EXISTS staff_payments (
+      id SERIAL PRIMARY KEY,
+      staff_name VARCHAR(100) NOT NULL,
+      phone VARCHAR(24) NOT NULL,
+      amount INTEGER NOT NULL CHECK (amount >= 0),
+      payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_staff_payments_date ON staff_payments(payment_date);
   `);
 }

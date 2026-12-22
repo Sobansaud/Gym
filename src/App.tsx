@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Menu, UserPlus } from 'lucide-react';
+import {
+  ArrowRight,
+  Dumbbell,
+  Lock,
+  Menu,
+  ShieldCheck,
+  UserPlus,
+  Users,
+} from 'lucide-react';
 import {
   computeEffectiveStatus,
   formatDisplayDate,
@@ -8,7 +16,7 @@ import {
 import {
   cleanUserErrorMessage,
   deleteMemberAndRecords,
-  markMemberInactive,
+  markMemberExpired,
   subscribeMembers,
 } from './services/gymService';
 import {
@@ -21,6 +29,7 @@ import {
   PaymentDateTab,
   PaymentsTab,
   ToastMessage,
+  UserRole,
 } from './types/gym';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastContainer } from './components/ToastContainer';
@@ -36,9 +45,25 @@ import { MemberProfilePage } from './pages/MemberProfilePage';
 
 const DEFAULT_EXPIRING_SOON_DAYS = 7;
 const DEFAULT_MONTHLY_FEE = 4500;
-const ADMIN_UID = 'admin';
+const ADMIN_PASSWORD = 'Gym12345@';
+const ADMIN_AUTH_KEY = 'tough_gym_admin_authed';
 
-function GymManagementShell() {
+type PortalRoute = 'welcome' | 'admin' | 'staff';
+
+function parseRouteFromPath(pathname: string): PortalRoute {
+  const clean = pathname.replace(/\/+$/, '').toLowerCase();
+  if (clean === '/admin') return 'admin';
+  if (clean === '/staff') return 'staff';
+  return 'welcome';
+}
+
+function GymManagementShell({
+  role,
+  onExitPortal,
+}: {
+  role: UserRole;
+  onExitPortal: () => void;
+}) {
   const [activeNav, setActiveNav] = useState<NavSection>('members-hub');
   const [prevNav, setPrevNav] = useState<NavSection>('members-hub');
 
@@ -128,9 +153,10 @@ function GymManagementShell() {
 
   const expiredCount = useMemo(() => {
     const todayStr = getTodayStr();
-    return members.filter(
-      (m) => computeEffectiveStatus(m.renewalDate, m.status, todayStr) === 'Expired'
-    ).length;
+    return members.filter((m) => {
+      const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+      return eff === 'Expired' || eff === 'Inactive';
+    }).length;
   }, [members]);
 
   const selectedMember = useMemo(
@@ -155,12 +181,12 @@ function GymManagementShell() {
     setActiveNav('members-hub');
   };
 
-  const handleMarkInactive = async (member: Member) => {
+  const handleMarkExpired = async (member: Member) => {
     try {
-      await markMemberInactive(member.memberId);
+      await markMemberExpired(member.memberId);
       notify(
         'info',
-        'Member Marked Inactive',
+        'Member Marked Expired',
         `${member.fullName} moved to Expired Members.`
       );
     } catch (err) {
@@ -173,7 +199,7 @@ function GymManagementShell() {
     'members-directory': 'Members',
     'attendance-section': 'Attendance',
     'payments-section': 'Payments',
-    'payment-date-section': 'Payment Date',
+    'payment-date-section': 'Membership Date',
     'grand-total-section': 'Grand Total',
     'member-profile': 'Member Profile & Calendar',
   };
@@ -181,13 +207,15 @@ function GymManagementShell() {
   return (
     <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex">
       <Sidebar
+        role={role}
         activeNav={activeNav}
-        gymName="IronPulse Gym"
+        gymName="Tough Gym Fitness"
         totalMembersCount={members.length}
         expiredCount={expiredCount}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         onNavigate={navigateTo}
+        onExitPortal={onExitPortal}
       />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -230,12 +258,13 @@ function GymManagementShell() {
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {activeNav === 'members-hub' && (
             <MembersHubPage
+              role={role}
               activeTab={hubTab}
               onTabChange={setHubTab}
               members={members}
               loading={membersLoading}
               defaultMonthlyFee={DEFAULT_MONTHLY_FEE}
-              adminUid={ADMIN_UID}
+              adminUid={role}
               memberToEdit={memberToEdit}
               onSetMemberToEdit={setMemberToEdit}
               onNotify={notify}
@@ -250,7 +279,7 @@ function GymManagementShell() {
               loading={membersLoading}
               expiringSoonDays={DEFAULT_EXPIRING_SOON_DAYS}
               onViewProfile={openMemberProfile}
-              onMarkInactive={handleMarkInactive}
+              onMarkExpired={handleMarkExpired}
               onGoToPayments={() => {
                 setPaymentsTab('members-cash');
                 setActiveNav('payments-section');
@@ -260,10 +289,11 @@ function GymManagementShell() {
 
           {activeNav === 'attendance-section' && (
             <AttendanceSectionPage
+              role={role}
               activeTab={attendanceTab}
               onTabChange={setAttendanceTab}
               members={members}
-              adminUid={ADMIN_UID}
+              adminUid={role}
               onOpenMemberProfile={openMemberProfile}
               onNotify={notify}
             />
@@ -271,6 +301,7 @@ function GymManagementShell() {
 
           {activeNav === 'payments-section' && (
             <PaymentsPage
+              role={role}
               activeTab={paymentsTab}
               onTabChange={setPaymentsTab}
               members={members}
@@ -294,6 +325,7 @@ function GymManagementShell() {
 
           {activeNav === 'grand-total-section' && (
             <GrandTotalPage
+              role={role}
               activeTab={grandTotalTab}
               onTabChange={setGrandTotalTab}
               onNotify={notify}
@@ -304,7 +336,7 @@ function GymManagementShell() {
             <MemberProfilePage
               member={selectedMember}
               expiringSoonDays={DEFAULT_EXPIRING_SOON_DAYS}
-              adminUid={ADMIN_UID}
+              adminUid={role}
               onBack={() => setActiveNav(prevNav)}
               onEdit={openEditMember}
               onDeleteRequest={(m) => setDeleteTarget(m)}
@@ -329,10 +361,197 @@ function GymManagementShell() {
   );
 }
 
+function WelcomeScreen({
+  onSelectRoute,
+}: {
+  onSelectRoute: (route: PortalRoute) => void;
+}) {
+  return (
+    <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
+      <div className="max-w-2xl w-full space-y-8 text-center">
+        <div className="space-y-3">
+          <div className="w-12 h-12 rounded-xl bg-zinc-100 text-zinc-950 flex items-center justify-center mx-auto">
+            <Dumbbell className="w-6 h-6" />
+          </div>
+          <h1 className="text-3xl font-bold text-white font-display tracking-tight">
+            Welcome to Tough Gym Fitness
+          </h1>
+          <p className="text-sm text-zinc-400">
+            Select your dashboard portal to manage members, attendance, payments, and daily totals.
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
+          <button
+            type="button"
+            onClick={() => onSelectRoute('staff')}
+            className="gym-card rounded-xl p-6 space-y-3 hover:border-white/25 transition-colors cursor-pointer group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-white/10 text-white flex items-center justify-center">
+              <Users className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-white font-display flex items-center justify-between">
+                <span>Staff Dashboard</span>
+                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-white transition-colors" />
+              </h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Front-desk daily operations for adding members, marking attendance, and recording today&apos;s payments.
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectRoute('admin')}
+            className="gym-card rounded-xl p-6 space-y-3 hover:border-white/25 transition-colors cursor-pointer group"
+          >
+            <div className="w-10 h-10 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-white font-display flex items-center justify-between">
+                <span>Admin Dashboard</span>
+                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-white transition-colors" />
+              </h2>
+              <p className="text-xs text-zinc-400 mt-1">
+                Password-protected full control with date calendars, delete actions, and complete revenue history.
+              </p>
+            </div>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AdminPasswordGate({
+  onAuthenticated,
+  onBack,
+}: {
+  onAuthenticated: () => void;
+  onBack: () => void;
+}) {
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (password === ADMIN_PASSWORD) {
+      sessionStorage.setItem(ADMIN_AUTH_KEY, 'true');
+      onAuthenticated();
+    } else {
+      setError('Incorrect Admin password. Please try again.');
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
+      <div className="max-w-md w-full gym-card rounded-xl p-6 space-y-5">
+        <div className="space-y-1.5">
+          <div className="w-10 h-10 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center mb-3">
+            <Lock className="w-5 h-5" />
+          </div>
+          <h2 className="text-xl font-bold text-white font-display">Admin Dashboard Login</h2>
+          <p className="text-xs text-zinc-400">
+            Enter the Admin password to access full Tough Gym Fitness controls.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {error && (
+            <div className="p-3 rounded-lg bg-red-500/10 border border-red-500/25 text-xs text-red-300">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="admin-pass" className="block text-xs font-medium text-zinc-300 mb-1.5">
+              Password *
+            </label>
+            <input
+              id="admin-pass"
+              type="password"
+              required
+              autoFocus
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setError('');
+              }}
+              placeholder="Enter admin password"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+            />
+          </div>
+
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-4 py-2.5 text-xs font-medium text-zinc-300 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg cursor-pointer"
+            >
+              Back
+            </button>
+            <button
+              type="submit"
+              className="flex-1 py-2.5 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white rounded-lg transition-colors cursor-pointer"
+            >
+              Unlock Admin Dashboard
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  const [route, setRoute] = useState<PortalRoute>(() =>
+    parseRouteFromPath(window.location.pathname)
+  );
+  const [adminAuthed, setAdminAuthed] = useState<boolean>(
+    () => sessionStorage.getItem(ADMIN_AUTH_KEY) === 'true'
+  );
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(parseRouteFromPath(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  const navigateRoute = (next: PortalRoute) => {
+    const targetPath = next === 'admin' ? '/admin' : next === 'staff' ? '/staff' : '/';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState(null, '', targetPath);
+    }
+    setRoute(next);
+  };
+
+  const handleExitPortal = () => {
+    if (route === 'admin') {
+      sessionStorage.removeItem(ADMIN_AUTH_KEY);
+      setAdminAuthed(false);
+    }
+    navigateRoute('welcome');
+  };
+
   return (
     <ErrorBoundary>
-      <GymManagementShell />
+      {route === 'welcome' && <WelcomeScreen onSelectRoute={navigateRoute} />}
+      {route === 'admin' && !adminAuthed && (
+        <AdminPasswordGate
+          onAuthenticated={() => setAdminAuthed(true)}
+          onBack={() => navigateRoute('welcome')}
+        />
+      )}
+      {route === 'admin' && adminAuthed && (
+        <GymManagementShell role="admin" onExitPortal={handleExitPortal} />
+      )}
+      {route === 'staff' && (
+        <GymManagementShell role="staff" onExitPortal={handleExitPortal} />
+      )}
     </ErrorBoundary>
   );
 }

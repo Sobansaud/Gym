@@ -6,13 +6,16 @@ import {
   Droplets,
   Dumbbell,
   Loader2,
+  Pencil,
   Phone,
   Plus,
   QrCode,
+  Save,
   Trash2,
   UserCheck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
 import {
@@ -25,6 +28,9 @@ import {
   subscribeBeverageSales,
   subscribeMemberPayments,
   subscribeWalkIns,
+  updateBeverageSale,
+  updateMemberPayment,
+  updateWalkInCustomer,
 } from '../services/gymService';
 import {
   BeverageCategory,
@@ -32,10 +38,12 @@ import {
   Member,
   MemberPayment,
   PaymentsTab,
+  UserRole,
   WalkInCustomer,
 } from '../types/gym';
 
 interface PaymentsPageProps {
+  role: UserRole;
   activeTab: PaymentsTab;
   onTabChange: (tab: PaymentsTab) => void;
   members: Member[];
@@ -43,13 +51,18 @@ interface PaymentsPageProps {
   onNotify: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
 
-const DEFAULT_PRICES: Record<BeverageCategory, number> = {
-  Water: 100,
-  Drinks: 200,
-  Proteins: 450,
-};
+const WALKIN_FEE = 7;
+const WATER_PRICE = 2;
+const DRINK_PRICES = [5, 7] as const;
+
+function isOlderThan24Hours(isoDate: string): boolean {
+  const createdMs = new Date(isoDate).getTime();
+  if (!Number.isFinite(createdMs)) return false;
+  return Date.now() - createdMs > 24 * 60 * 60 * 1000;
+}
 
 export function PaymentsPage({
+  role,
   activeTab,
   onTabChange,
   members,
@@ -58,6 +71,7 @@ export function PaymentsPage({
 }: PaymentsPageProps) {
   const todayStr = getTodayStr();
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+  const effectiveDate = role === 'staff' ? todayStr : selectedDate;
 
   const [memberPayments, setMemberPayments] = useState<MemberPayment[]>([]);
   const [walkIns, setWalkIns] = useState<WalkInCustomer[]>([]);
@@ -66,21 +80,24 @@ export function PaymentsPage({
 
   // Beverage sub-option: Water | Drinks | Proteins
   const [bevCategory, setBevCategory] = useState<BeverageCategory>('Water');
+  const [editingBev, setEditingBev] = useState<BeverageSale | null>(null);
   const [bevItemName, setBevItemName] = useState<string>('');
   const [bevQty, setBevQty] = useState<string>('1');
-  const [bevAmount, setBevAmount] = useState<string>(String(DEFAULT_PRICES.Water));
+  const [drinkUnitPrice, setDrinkUnitPrice] = useState<number>(5);
+  const [proteinAmount, setProteinAmount] = useState<string>('10');
   const [savingBev, setSavingBev] = useState<boolean>(false);
 
-  // Add Member Payment form state
+  // Add / Edit Member Payment form state
+  const [editingMemberPay, setEditingMemberPay] = useState<MemberPayment | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
   const [memberAmount, setMemberAmount] = useState<string>('4500');
   const [memberNote, setMemberNote] = useState<string>('');
   const [savingMemberPay, setSavingMemberPay] = useState<boolean>(false);
 
-  // Add Walk-in Payment form state
+  // Add / Edit Walk-in Payment form state (7 RM)
+  const [editingWalkIn, setEditingWalkIn] = useState<WalkInCustomer | null>(null);
   const [walkInName, setWalkInName] = useState<string>('');
   const [walkInPhone, setWalkInPhone] = useState<string>('');
-  const [walkInAmount, setWalkInAmount] = useState<string>('500');
   const [savingWalkIn, setSavingWalkIn] = useState<boolean>(false);
 
   useEffect(() => {
@@ -92,7 +109,7 @@ export function PaymentsPage({
     };
 
     const unsubPayments = subscribeMemberPayments(
-      selectedDate,
+      effectiveDate,
       (items) => {
         setMemberPayments(items);
         markReady();
@@ -104,7 +121,7 @@ export function PaymentsPage({
     );
 
     const unsubWalkIns = subscribeWalkIns(
-      selectedDate,
+      effectiveDate,
       (items) => {
         setWalkIns(items);
         markReady();
@@ -116,7 +133,7 @@ export function PaymentsPage({
     );
 
     const unsubBev = subscribeBeverageSales(
-      selectedDate,
+      effectiveDate,
       (items) => {
         setBeverageSales(items);
         markReady();
@@ -132,7 +149,7 @@ export function PaymentsPage({
       unsubWalkIns();
       unsubBev();
     };
-  }, [selectedDate, onNotify]);
+  }, [effectiveDate, onNotify]);
 
   useEffect(() => {
     if (!selectedMemberId && members.length > 0) {
@@ -149,10 +166,12 @@ export function PaymentsPage({
     }
   };
 
-  const handleBevCategorySelect = (cat: BeverageCategory) => {
-    setBevCategory(cat);
-    setBevAmount(String(DEFAULT_PRICES[cat]));
-  };
+  const computedBeverageTotal = useMemo(() => {
+    const qty = Math.max(1, Math.round(Number(bevQty) || 1));
+    if (bevCategory === 'Water') return qty * WATER_PRICE;
+    if (bevCategory === 'Drinks') return qty * drinkUnitPrice;
+    return Math.max(0, Math.round(Number(proteinAmount) || 0));
+  }, [bevCategory, bevQty, drinkUnitPrice, proteinAmount]);
 
   const buckets = useMemo(() => {
     const membersCash = memberPayments.filter((p) => p.paymentMethod === 'Cash');
@@ -202,7 +221,6 @@ export function PaymentsPage({
         label: 'Total Members Cash',
         amount: buckets.membersCashTotal,
         count: buckets.membersCash.length,
-        tone: 'emerald',
       };
     }
     if (activeTab === 'members-scan') {
@@ -210,7 +228,6 @@ export function PaymentsPage({
         label: 'Total Members Scan',
         amount: buckets.membersScanTotal,
         count: buckets.membersScan.length,
-        tone: 'sky',
       };
     }
     if (activeTab === 'walkin-cash') {
@@ -218,7 +235,6 @@ export function PaymentsPage({
         label: 'Total Walk-in Cash',
         amount: buckets.walkInCashTotal,
         count: buckets.walkInCash.length,
-        tone: 'emerald',
       };
     }
     if (activeTab === 'walkin-scan') {
@@ -226,7 +242,6 @@ export function PaymentsPage({
         label: 'Total Walk-in Scan',
         amount: buckets.walkInScanTotal,
         count: buckets.walkInScan.length,
-        tone: 'sky',
       };
     }
     if (activeTab === 'beverage-cash') {
@@ -234,18 +249,16 @@ export function PaymentsPage({
         label: `Total ${bevCategory} Cash`,
         amount: buckets.bevCashSelectedTotal,
         count: buckets.bevCashByCat[bevCategory].length,
-        tone: 'emerald',
       };
     }
     return {
       label: `Total ${bevCategory} Scan`,
       amount: buckets.bevScanSelectedTotal,
       count: buckets.bevScanByCat[bevCategory].length,
-      tone: 'sky',
     };
   }, [activeTab, buckets, bevCategory]);
 
-  const handleAddMemberPayment = async (e: React.FormEvent) => {
+  const handleSaveMemberPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMemberId) {
       onNotify('error', 'Select Member', 'Please select a member first.');
@@ -255,27 +268,40 @@ export function PaymentsPage({
     const amt = Math.max(0, Math.round(Number(memberAmount) || 0));
     setSavingMemberPay(true);
     try {
-      await createMemberPayment({
-        memberId: selectedMemberId,
-        amount: amt,
-        paymentMethod: method,
-        paymentDate: selectedDate,
-        note: memberNote.trim(),
-      });
-      setMemberNote('');
-      onNotify(
-        'success',
-        'Payment Added & Renewed',
-        `${formatPKR(amt)} (${method}) recorded. Membership renewed for next month.`
-      );
+      if (editingMemberPay) {
+        await updateMemberPayment(editingMemberPay.id, {
+          memberId: selectedMemberId,
+          amount: amt,
+          paymentMethod: method,
+          paymentDate: editingMemberPay.paymentDate,
+          note: memberNote.trim(),
+        });
+        setEditingMemberPay(null);
+        setMemberNote('');
+        onNotify('success', 'Payment Updated', `${formatPKR(amt)} (${method}) updated.`);
+      } else {
+        await createMemberPayment({
+          memberId: selectedMemberId,
+          amount: amt,
+          paymentMethod: method,
+          paymentDate: effectiveDate,
+          note: memberNote.trim(),
+        });
+        setMemberNote('');
+        onNotify(
+          'success',
+          'Payment Added & Renewed',
+          `${formatPKR(amt)} (${method}) recorded. Membership renewed for next month.`
+        );
+      }
     } catch (err) {
-      onNotify('error', 'Failed to Add Payment', err instanceof Error ? err.message : String(err));
+      onNotify('error', 'Failed to Save Payment', err instanceof Error ? err.message : String(err));
     } finally {
       setSavingMemberPay(false);
     }
   };
 
-  const handleAddWalkInPayment = async (e: React.FormEvent) => {
+  const handleSaveWalkInPayment = async (e: React.FormEvent) => {
     e.preventDefault();
     const name = walkInName.trim();
     const phone = walkInPhone.trim();
@@ -284,51 +310,87 @@ export function PaymentsPage({
       return;
     }
     const method = activeTab === 'walkin-scan' ? 'Scan' : 'Cash';
-    const amt = Math.max(0, Math.round(Number(walkInAmount) || 0));
     setSavingWalkIn(true);
     try {
-      await createWalkInCustomer({
-        customerName: name,
-        phone,
-        paymentMethod: method,
-        amount: amt,
-        visitDate: selectedDate,
-      });
-      setWalkInName('');
-      setWalkInPhone('');
-      onNotify('success', 'Walk-in Payment Added', `${name} · ${formatPKR(amt)} (${method}).`);
+      if (editingWalkIn) {
+        await updateWalkInCustomer(editingWalkIn.id, {
+          customerName: name,
+          phone,
+          paymentMethod: method,
+          amount: WALKIN_FEE,
+          visitDate: editingWalkIn.visitDate,
+        });
+        setEditingWalkIn(null);
+        setWalkInName('');
+        setWalkInPhone('');
+        onNotify('success', 'Walk-in Updated', `${name} · ${formatPKR(WALKIN_FEE)} (${method}).`);
+      } else {
+        await createWalkInCustomer({
+          customerName: name,
+          phone,
+          paymentMethod: method,
+          amount: WALKIN_FEE,
+          visitDate: effectiveDate,
+        });
+        setWalkInName('');
+        setWalkInPhone('');
+        onNotify(
+          'success',
+          'Walk-in Payment Added',
+          `${name} · ${formatPKR(WALKIN_FEE)} (${method}).`
+        );
+      }
     } catch (err) {
-      onNotify('error', 'Failed to Add Walk-in', err instanceof Error ? err.message : String(err));
+      onNotify('error', 'Failed to Save Walk-in', err instanceof Error ? err.message : String(err));
     } finally {
       setSavingWalkIn(false);
     }
   };
 
-  const handleAddBeverageSale = async (e: React.FormEvent) => {
+  const handleSaveBeverageSale = async (e: React.FormEvent) => {
     e.preventDefault();
     const method = activeTab === 'beverage-scan' ? 'Scan' : 'Cash';
     const qty = Math.max(1, Math.round(Number(bevQty) || 1));
-    const amt = Math.max(0, Math.round(Number(bevAmount) || 0));
+    const amt = computedBeverageTotal;
     const label = bevItemName.trim() || bevCategory;
     setSavingBev(true);
     try {
-      await createBeverageSale({
-        category: bevCategory,
-        itemName: label,
-        quantity: qty,
-        amount: amt,
-        paymentMethod: method,
-        saleDate: selectedDate,
-      });
-      setBevItemName('');
-      setBevQty('1');
-      onNotify(
-        'success',
-        `${bevCategory} Sale Added`,
-        `${label} × ${qty} · ${formatPKR(amt)} (${method}).`
-      );
+      if (editingBev) {
+        await updateBeverageSale(editingBev.id, {
+          category: bevCategory,
+          itemName: label,
+          quantity: qty,
+          amount: amt,
+          paymentMethod: method,
+          saleDate: editingBev.saleDate,
+        });
+        setEditingBev(null);
+        setBevItemName('');
+        setBevQty('1');
+        onNotify(
+          'success',
+          `${bevCategory} Sale Updated`,
+          `${label} × ${qty} · ${formatPKR(amt)} (${method}).`
+        );
+      } else {
+        await createBeverageSale({
+          category: bevCategory,
+          itemName: label,
+          quantity: qty,
+          amount: amt,
+          paymentMethod: method,
+          saleDate: effectiveDate,
+        });
+        setBevItemName('');
+        setBevQty('1');
+        onNotify(
+          'success',
+          `${bevCategory} Sale Added`,
+          `${label} × ${qty} · ${formatPKR(amt)} (${method}).`
+        );
+      }
     } catch (err) {
-      onNotify('error', 'Failed to Add Sale', err instanceof Error ? err.message : String(err));
+      onNotify('error', 'Failed to Save Sale', err instanceof Error ? err.message : String(err));
     } finally {
       setSavingBev(false);
     }
@@ -337,6 +399,7 @@ export function PaymentsPage({
   const handleDeleteMemberPay = async (id: number) => {
     try {
       await deleteMemberPayment(id);
+      if (editingMemberPay?.id === id) setEditingMemberPay(null);
       onNotify('info', 'Payment Removed', 'Member payment record deleted.');
     } catch (err) {
       onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
@@ -346,6 +409,7 @@ export function PaymentsPage({
   const handleDeleteWalkInPay = async (id: number) => {
     try {
       await deleteWalkInCustomer(id);
+      if (editingWalkIn?.id === id) setEditingWalkIn(null);
       onNotify('info', 'Walk-in Removed', 'Walk-in payment record deleted.');
     } catch (err) {
       onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
@@ -355,6 +419,7 @@ export function PaymentsPage({
   const handleDeleteBevSale = async (id: number) => {
     try {
       await deleteBeverageSale(id);
+      if (editingBev?.id === id) setEditingBev(null);
       onNotify('info', 'Sale Removed', 'Water/Drinks/Protein sale deleted.');
     } catch (err) {
       onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
@@ -437,45 +502,33 @@ export function PaymentsPage({
           <h2 className="text-2xl font-bold text-white font-display tracking-tight">
             Payments Ledger
           </h2>
-          <p className="text-sm text-slate-400 mt-0.5">
-            Track daily Cash &amp; Scan collections for Members, Walk-ins, and Water / Drinks / Proteins.
+          <p className="text-sm text-zinc-400 mt-0.5">
+            Track daily Cash &amp; Scan collections for Members, Walk-ins (7 RM), Water (2 RM), Drinks (5/7 RM), and Proteins.
           </p>
         </div>
 
-        {/* Top-Right Corner Date + Total Cash Pill */}
+        {/* Top-Right Corner Date (Admin only) + Total Cash Pill */}
         <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
-          <div className="flex items-center gap-2 bg-[#0F172A] border border-white/10 rounded-xl px-3.5 py-2.5">
-            <CalendarDays className="w-4 h-4 text-cyan-400" />
-            <input
-              type="date"
-              value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
-              className="bg-transparent text-xs font-mono text-white focus:outline-none"
-              aria-label="Payment date"
-            />
-          </div>
+          {role === 'admin' && (
+            <div className="flex items-center gap-2 bg-[#161920] border border-white/10 rounded-xl px-3.5 py-2.5">
+              <CalendarDays className="w-4 h-4 text-zinc-300" />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="bg-transparent text-xs font-mono text-white focus:outline-none"
+                aria-label="Payment date"
+              />
+            </div>
+          )}
 
-          <div
-            className={`rounded-2xl px-5 py-2.5 border flex items-center gap-3 shadow-lg ${
-              activeTotalInfo.tone === 'sky'
-                ? 'bg-[#161920] border-white/15'
-                : 'bg-[#161920] border-white/15'
-            }`}
-          >
-            <Wallet
-              className={`w-5 h-5 ${
-                activeTotalInfo.tone === 'sky' ? 'text-zinc-300' : 'text-emerald-400'
-              }`}
-            />
+          <div className="rounded-xl px-5 py-2.5 border bg-[#161920] border-white/15 flex items-center gap-3">
+            <Wallet className="w-5 h-5 text-zinc-300" />
             <div>
-              <p className="text-[11px] uppercase tracking-wider text-slate-300 font-medium">
+              <p className="text-[11px] uppercase tracking-wider text-zinc-300 font-medium">
                 {activeTotalInfo.label} ({activeTotalInfo.count})
               </p>
-              <p
-                className={`text-xl font-bold font-mono tabular-nums ${
-                  activeTotalInfo.tone === 'sky' ? 'text-zinc-200' : 'text-emerald-300'
-                }`}
-              >
+              <p className="text-xl font-bold font-mono tabular-nums text-white">
                 {formatPKR(activeTotalInfo.amount)}
               </p>
             </div>
@@ -492,16 +545,21 @@ export function PaymentsPage({
             <button
               key={tab.id}
               type="button"
-              onClick={() => onTabChange(tab.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer whitespace-nowrap ${
+              onClick={() => {
+                setEditingMemberPay(null);
+                setEditingWalkIn(null);
+                setEditingBev(null);
+                onTabChange(tab.id);
+              }}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-cyan-500 text-white shadow-md shadow-cyan-500/20'
-                  : 'bg-[#0F172A] text-slate-300 hover:text-white border border-white/10'
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
               <span>{tab.label}</span>
-              <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/25">
+              <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
                 {tab.count}
               </span>
             </button>
@@ -514,8 +572,8 @@ export function PaymentsPage({
         <div className="flex flex-wrap items-center gap-2.5">
           {(
             [
-              { id: 'Water', label: 'Water', icon: Droplets },
-              { id: 'Drinks', label: 'Drinks', icon: CupSoda },
+              { id: 'Water', label: 'Water (2 RM)', icon: Droplets },
+              { id: 'Drinks', label: 'Drinks (5 / 7 RM)', icon: CupSoda },
               { id: 'Proteins', label: 'Proteins', icon: Dumbbell },
             ] as const
           ).map((cat) => {
@@ -525,16 +583,19 @@ export function PaymentsPage({
               <button
                 key={cat.id}
                 type="button"
-                onClick={() => handleBevCategorySelect(cat.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                onClick={() => {
+                  setEditingBev(null);
+                  setBevCategory(cat.id);
+                }}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-cyan-500/20 border-cyan-500/50 text-cyan-300'
-                    : 'bg-[#0F172A] border-white/10 text-slate-400 hover:text-white'
+                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
+                    : 'bg-[#161920] border-white/10 text-zinc-400 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
                 <span>{cat.label}</span>
-                <span className="px-1.5 py-0.5 text-[11px] font-mono rounded bg-black/30">
+                <span className="px-1.5 py-0.5 text-[11px] font-mono rounded bg-black/15">
                   {bevCategoryCounts[cat.id]}
                 </span>
               </button>
@@ -543,24 +604,40 @@ export function PaymentsPage({
         </div>
       )}
 
-      {/* Add Form */}
+      {/* Add / Edit Form */}
       {isMemberTab && (
-        <form onSubmit={handleAddMemberPayment} className="gym-card rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-white font-display">
-            Add Member {activeTab === 'members-scan' ? 'Scan' : 'Cash'} Payment (
-            {formatDisplayDate(selectedDate)})
-          </h3>
+        <form onSubmit={handleSaveMemberPayment} className="gym-card rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white font-display">
+              {editingMemberPay
+                ? `Edit Member Payment · ${editingMemberPay.fullName}`
+                : `Add Member ${activeTab === 'members-scan' ? 'Scan' : 'Cash'} Payment (${formatDisplayDate(effectiveDate)})`}
+            </h3>
+            {editingMemberPay && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingMemberPay(null);
+                  setMemberNote('');
+                }}
+                className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
             <div className="md:col-span-4">
-              <label htmlFor="pay-member" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="pay-member" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Select Member *
               </label>
               <select
                 id="pay-member"
                 value={selectedMemberId}
                 onChange={(e) => handleMemberSelectChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
               >
                 {members.length === 0 ? (
                   <option value="">No members available</option>
@@ -575,8 +652,8 @@ export function PaymentsPage({
             </div>
 
             <div className="md:col-span-3">
-              <label htmlFor="pay-amount" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Amount (RPM) *
+              <label htmlFor="pay-amount" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Amount (RM) *
               </label>
               <input
                 id="pay-amount"
@@ -585,12 +662,12 @@ export function PaymentsPage({
                 required
                 value={memberAmount}
                 onChange={(e) => setMemberAmount(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label htmlFor="pay-note" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="pay-note" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Note (Optional)
               </label>
               <input
@@ -599,7 +676,7 @@ export function PaymentsPage({
                 value={memberNote}
                 onChange={(e) => setMemberNote(e.target.value)}
                 placeholder="e.g. Monthly fee"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
               />
             </div>
 
@@ -607,14 +684,16 @@ export function PaymentsPage({
               <button
                 type="submit"
                 disabled={savingMemberPay || members.length === 0}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-cyan-500 hover:bg-cyan-600 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingMemberPay ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : editingMemberPay ? (
+                  <Save className="w-4 h-4" />
                 ) : (
                   <Plus className="w-4 h-4" />
                 )}
-                <span>Add</span>
+                <span>{editingMemberPay ? 'Update' : 'Add'}</span>
               </button>
             </div>
           </div>
@@ -622,15 +701,32 @@ export function PaymentsPage({
       )}
 
       {isWalkInTab && (
-        <form onSubmit={handleAddWalkInPayment} className="gym-card rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-white font-display">
-            Add Walk-in {activeTab === 'walkin-scan' ? 'Scan' : 'Cash'} Payment (
-            {formatDisplayDate(selectedDate)})
-          </h3>
+        <form onSubmit={handleSaveWalkInPayment} className="gym-card rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white font-display">
+              {editingWalkIn
+                ? `Edit Walk-in · ${editingWalkIn.customerName}`
+                : `Add Walk-in ${activeTab === 'walkin-scan' ? 'Scan' : 'Cash'} Payment (${formatDisplayDate(effectiveDate)})`}
+            </h3>
+            {editingWalkIn && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingWalkIn(null);
+                  setWalkInName('');
+                  setWalkInPhone('');
+                }}
+                className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
             <div className="md:col-span-4">
-              <label htmlFor="wp-name" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="wp-name" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Customer Name *
               </label>
               <input
@@ -640,12 +736,12 @@ export function PaymentsPage({
                 value={walkInName}
                 onChange={(e) => setWalkInName(e.target.value)}
                 placeholder="e.g. Hamza Tariq"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label htmlFor="wp-phone" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="wp-phone" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Phone Number *
               </label>
               <input
@@ -655,37 +751,33 @@ export function PaymentsPage({
                 value={walkInPhone}
                 onChange={(e) => setWalkInPhone(e.target.value)}
                 placeholder="0300-1234567"
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
               />
             </div>
 
             <div className="md:col-span-3">
-              <label htmlFor="wp-amount" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Amount (RPM) *
+              <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                Walk-in Fee
               </label>
-              <input
-                id="wp-amount"
-                type="number"
-                min={0}
-                required
-                value={walkInAmount}
-                onChange={(e) => setWalkInAmount(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500"
-              />
+              <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#0B0C0E] border border-white/10 rounded-xl text-emerald-400">
+                {formatPKR(WALKIN_FEE)}
+              </div>
             </div>
 
             <div className="md:col-span-2">
               <button
                 type="submit"
                 disabled={savingWalkIn}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-cyan-500 hover:bg-cyan-600 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingWalkIn ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : editingWalkIn ? (
+                  <Save className="w-4 h-4" />
                 ) : (
                   <Plus className="w-4 h-4" />
                 )}
-                <span>Add</span>
+                <span>{editingWalkIn ? 'Update' : 'Add'}</span>
               </button>
             </div>
           </div>
@@ -693,15 +785,32 @@ export function PaymentsPage({
       )}
 
       {isBeverageTab && (
-        <form onSubmit={handleAddBeverageSale} className="gym-card rounded-2xl p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-white font-display">
-            Add {bevCategory} {activeTab === 'beverage-scan' ? 'Scan' : 'Cash'} Sale (
-            {formatDisplayDate(selectedDate)})
-          </h3>
+        <form onSubmit={handleSaveBeverageSale} className="gym-card rounded-xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-white font-display">
+              {editingBev
+                ? `Edit ${bevCategory} Sale · ${editingBev.itemName}`
+                : `Add ${bevCategory} ${activeTab === 'beverage-scan' ? 'Scan' : 'Cash'} Sale (${formatDisplayDate(effectiveDate)})`}
+            </h3>
+            {editingBev && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingBev(null);
+                  setBevItemName('');
+                  setBevQty('1');
+                }}
+                className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            )}
+          </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
-            <div className="md:col-span-5">
-              <label htmlFor="bev-item" className="block text-xs font-medium text-slate-300 mb-1.5">
+            <div className="md:col-span-4">
+              <label htmlFor="bev-item" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Item Name (Optional)
               </label>
               <input
@@ -711,17 +820,17 @@ export function PaymentsPage({
                 onChange={(e) => setBevItemName(e.target.value)}
                 placeholder={
                   bevCategory === 'Water'
-                    ? 'e.g. Mineral Water 500ml'
+                    ? 'e.g. Mineral Water'
                     : bevCategory === 'Drinks'
-                      ? 'e.g. Sting / Gatorade'
+                      ? 'e.g. Energy Drink'
                       : 'e.g. Whey Protein Scoop'
                 }
-                className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-xl text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
               />
             </div>
 
             <div className="md:col-span-2">
-              <label htmlFor="bev-qty" className="block text-xs font-medium text-slate-300 mb-1.5">
+              <label htmlFor="bev-qty" className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Qty *
               </label>
               <input
@@ -731,37 +840,74 @@ export function PaymentsPage({
                 required
                 value={bevQty}
                 onChange={(e) => setBevQty(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
               />
             </div>
 
-            <div className="md:col-span-3">
-              <label htmlFor="bev-amount" className="block text-xs font-medium text-slate-300 mb-1.5">
-                Total Amount (RPM) *
-              </label>
-              <input
-                id="bev-amount"
-                type="number"
-                min={0}
-                required
-                value={bevAmount}
-                onChange={(e) => setBevAmount(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-xl text-white focus:outline-none focus:border-cyan-500"
-              />
+            <div className="md:col-span-4">
+              {bevCategory === 'Water' && (
+                <>
+                  <label className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Water Price
+                  </label>
+                  <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#0B0C0E] border border-white/10 rounded-xl text-emerald-400">
+                    {formatPKR(WATER_PRICE)} · Total: {formatPKR(computedBeverageTotal)}
+                  </div>
+                </>
+              )}
+
+              {bevCategory === 'Drinks' && (
+                <>
+                  <label htmlFor="drink-price" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Select Drink Price *
+                  </label>
+                  <select
+                    id="drink-price"
+                    value={drinkUnitPrice}
+                    onChange={(e) => setDrinkUnitPrice(Number(e.target.value))}
+                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                  >
+                    {DRINK_PRICES.map((p) => (
+                      <option key={p} value={p}>
+                        {formatPKR(p)} (Total: {formatPKR(p * Math.max(1, Math.round(Number(bevQty) || 1)))})
+                      </option>
+                    ))}
+                  </select>
+                </>
+              )}
+
+              {bevCategory === 'Proteins' && (
+                <>
+                  <label htmlFor="bev-amount" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                    Total Amount (RM) *
+                  </label>
+                  <input
+                    id="bev-amount"
+                    type="number"
+                    min={0}
+                    required
+                    value={proteinAmount}
+                    onChange={(e) => setProteinAmount(e.target.value)}
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                  />
+                </>
+              )}
             </div>
 
             <div className="md:col-span-2">
               <button
                 type="submit"
                 disabled={savingBev}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-cyan-500 hover:bg-cyan-600 disabled:opacity-60 text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingBev ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
+                ) : editingBev ? (
+                  <Save className="w-4 h-4" />
                 ) : (
                   <Plus className="w-4 h-4" />
                 )}
-                <span>Add</span>
+                <span>{editingBev ? 'Update' : 'Add'}</span>
               </button>
             </div>
           </div>
@@ -769,162 +915,206 @@ export function PaymentsPage({
       )}
 
       {/* Records List */}
-      <div className="gym-card rounded-2xl overflow-hidden">
+      <div className="gym-card rounded-xl overflow-hidden">
         {loading ? (
-          <div className="p-10 flex items-center justify-center gap-2 text-sm text-slate-400">
-            <Loader2 className="w-5 h-5 text-cyan-400 animate-spin" />
+          <div className="p-10 flex items-center justify-center gap-2 text-sm text-zinc-400">
+            <Loader2 className="w-5 h-5 text-zinc-300 animate-spin" />
             <span>Loading payments...</span>
           </div>
         ) : isMemberTab ? (
           activeMemberList.length === 0 ? (
             <div className="p-10 text-center space-y-2">
-              <Users className="w-9 h-9 text-gray-600 mx-auto" />
+              <Users className="w-9 h-9 text-zinc-600 mx-auto" />
               <p className="text-sm font-medium text-white">
                 No member {activeTab === 'members-scan' ? 'scan' : 'cash'} payments on{' '}
-                {formatDisplayDate(selectedDate)}
-              </p>
-              <p className="text-xs text-slate-400">
-                Use the form above or renew a member in Payment Date to record a payment.
+                {formatDisplayDate(effectiveDate)}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-white/8">
-              {activeMemberList.map((p) => (
-                <div
-                  key={p.id}
-                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
-                >
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-xs font-mono text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">
-                        {p.memberId}
+              {activeMemberList.map((p) => {
+                const editLocked = role === 'staff' && isOlderThan24Hours(p.createdAt);
+                return (
+                  <div
+                    key={p.id}
+                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+                  >
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
+                          {p.memberId}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => onOpenMemberProfile(p.memberId)}
+                          className="text-sm font-semibold text-white hover:underline cursor-pointer"
+                        >
+                          {p.fullName}
+                        </button>
+                        <span className="text-xs font-mono text-zinc-400">{p.phone}</span>
+                      </div>
+                      {p.note && <p className="text-xs text-zinc-400">{p.note}</p>}
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-sm font-mono font-bold tabular-nums text-emerald-400">
+                        {formatPKR(p.amount)}
                       </span>
                       <button
                         type="button"
-                        onClick={() => onOpenMemberProfile(p.memberId)}
-                        className="text-sm font-semibold text-white hover:text-cyan-400 transition-colors cursor-pointer"
+                        disabled={editLocked}
+                        onClick={() => {
+                          setEditingMemberPay(p);
+                          setSelectedMemberId(p.memberId);
+                          setMemberAmount(String(p.amount));
+                          setMemberNote(p.note || '');
+                        }}
+                        title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
+                        className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                        aria-label="Edit payment"
                       >
-                        {p.fullName}
+                        <Pencil className="w-4 h-4" />
                       </button>
-                      <span className="text-xs font-mono text-slate-400">{p.phone}</span>
+                      {role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMemberPay(p.id)}
+                          className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                          aria-label="Delete payment"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                     </div>
-                    {p.note && <p className="text-xs text-slate-400">{p.note}</p>}
                   </div>
-
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span
-                      className={`text-sm font-mono font-bold tabular-nums ${
-                        p.paymentMethod === 'Scan' ? 'text-zinc-300' : 'text-emerald-400'
-                      }`}
-                    >
-                      {formatPKR(p.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteMemberPay(p.id)}
-                      className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
-                      aria-label="Delete payment"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )
         ) : isWalkInTab ? (
           activeWalkInList.length === 0 ? (
             <div className="p-10 text-center space-y-2">
-              <UserCheck className="w-9 h-9 text-gray-600 mx-auto" />
+              <UserCheck className="w-9 h-9 text-zinc-600 mx-auto" />
               <p className="text-sm font-medium text-white">
                 No walk-in {activeTab === 'walkin-scan' ? 'scan' : 'cash'} payments on{' '}
-                {formatDisplayDate(selectedDate)}
-              </p>
-              <p className="text-xs text-slate-400">
-                Add a walk-in payment above or from Attendance → Walk-in Customers Today.
+                {formatDisplayDate(effectiveDate)}
               </p>
             </div>
           ) : (
             <div className="divide-y divide-white/8">
-              {activeWalkInList.map((w) => (
-                <div
-                  key={w.id}
-                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
-                >
-                  <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <span className="text-sm font-semibold text-white">{w.customerName}</span>
-                    <span className="inline-flex items-center gap-1.5 text-xs font-mono text-slate-400">
-                      <Phone className="w-3 h-3" />
-                      {w.phone}
-                    </span>
-                  </div>
+              {activeWalkInList.map((w) => {
+                const editLocked = role === 'staff' && isOlderThan24Hours(w.createdAt);
+                return (
+                  <div
+                    key={w.id}
+                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+                  >
+                    <div className="flex flex-wrap items-center gap-3 min-w-0">
+                      <span className="text-sm font-semibold text-white">{w.customerName}</span>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-mono text-zinc-400">
+                        <Phone className="w-3 h-3" />
+                        {w.phone}
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span
-                      className={`text-sm font-mono font-bold tabular-nums ${
-                        w.paymentMethod === 'Scan' ? 'text-zinc-300' : 'text-emerald-400'
-                      }`}
-                    >
-                      {formatPKR(w.amount)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteWalkInPay(w.id)}
-                      className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
-                      aria-label="Delete walk-in payment"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-sm font-mono font-bold tabular-nums text-emerald-400">
+                        {formatPKR(w.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={editLocked}
+                        onClick={() => {
+                          setEditingWalkIn(w);
+                          setWalkInName(w.customerName);
+                          setWalkInPhone(w.phone);
+                        }}
+                        title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
+                        className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                        aria-label="Edit walk-in"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      {role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteWalkInPay(w.id)}
+                          className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                          aria-label="Delete walk-in payment"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )
         ) : activeBevList.length === 0 ? (
           <div className="p-10 text-center space-y-2">
-            <Droplets className="w-9 h-9 text-gray-600 mx-auto" />
+            <Droplets className="w-9 h-9 text-zinc-600 mx-auto" />
             <p className="text-sm font-medium text-white">
               No {bevCategory} {activeTab === 'beverage-scan' ? 'scan' : 'cash'} sales on{' '}
-              {formatDisplayDate(selectedDate)}
-            </p>
-            <p className="text-xs text-slate-400">
-              Add a {bevCategory.toLowerCase()} sale above or sync from the second interface.
+              {formatDisplayDate(effectiveDate)}
             </p>
           </div>
         ) : (
           <div className="divide-y divide-white/8">
-            {activeBevList.map((b) => (
-              <div
-                key={b.id}
-                className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
-              >
-                <div className="flex flex-wrap items-center gap-3 min-w-0">
-                  <span className="text-xs font-mono text-cyan-400 bg-cyan-500/10 px-2 py-0.5 rounded">
-                    {b.category}
-                  </span>
-                  <span className="text-sm font-semibold text-white">{b.itemName}</span>
-                  <span className="text-xs font-mono text-slate-400">Qty: {b.quantity}</span>
-                </div>
+            {activeBevList.map((b) => {
+              const editLocked = role === 'staff' && isOlderThan24Hours(b.createdAt);
+              return (
+                <div
+                  key={b.id}
+                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+                >
+                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+                    <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
+                      {b.category}
+                    </span>
+                    <span className="text-sm font-semibold text-white">{b.itemName}</span>
+                    <span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span>
+                  </div>
 
-                <div className="flex items-center gap-3 shrink-0">
-                  <span
-                    className={`text-sm font-mono font-bold tabular-nums ${
-                      b.paymentMethod === 'Scan' ? 'text-zinc-300' : 'text-emerald-400'
-                    }`}
-                  >
-                    {formatPKR(b.amount)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteBevSale(b.id)}
-                    className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
-                    aria-label="Delete sale"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="text-sm font-mono font-bold tabular-nums text-emerald-400">
+                      {formatPKR(b.amount)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={editLocked}
+                      onClick={() => {
+                        setEditingBev(b);
+                        setBevCategory(b.category);
+                        setBevItemName(b.itemName);
+                        setBevQty(String(b.quantity));
+                        if (b.category === 'Drinks') {
+                          const unit = Math.round(b.amount / Math.max(1, b.quantity));
+                          setDrinkUnitPrice(unit === 7 ? 7 : 5);
+                        } else if (b.category === 'Proteins') {
+                          setProteinAmount(String(b.amount));
+                        }
+                      }}
+                      title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
+                      className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                      aria-label="Edit sale"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    {role === 'admin' && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteBevSale(b.id)}
+                        className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                        aria-label="Delete sale"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

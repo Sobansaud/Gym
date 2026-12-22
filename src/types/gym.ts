@@ -33,14 +33,19 @@ export type MembersHubTab =
   | 'edit-member'
   | 'expired-members';
 
+export type UserRole = 'admin' | 'staff';
+
 export type GrandTotalTab =
   | 'cash-membership-walkin'
   | 'scan-membership-walkin'
   | 'cash-drinks-proteins'
   | 'scan-drinks-proteins'
+  | 'cash-all-except-protein'
+  | 'scan-all-except-protein'
+  | 'paid-to-staff'
   | 'grand-total-summary';
 
-export type MembersDirectoryTab = 'total-members' | 'expired-members';
+export type MembersDirectoryTab = 'total-members' | 'inactive-members' | 'expired-members';
 export type AttendanceSectionTab = 'members-attendance' | 'walk-in-customers';
 
 export const FIELD_LIMITS = {
@@ -176,6 +181,22 @@ export interface BeverageSaleInput {
   amount: number;
   paymentMethod: WalkInPaymentMethod;
   saleDate: string;
+}
+
+export interface StaffPayment {
+  id: number;
+  staffName: string;
+  phone: string;
+  amount: number;
+  paymentDate: string;
+  createdAt: string;
+}
+
+export interface StaffPaymentInput {
+  staffName: string;
+  phone: string;
+  amount: number;
+  paymentDate: string;
 }
 
 export interface ToastMessage {

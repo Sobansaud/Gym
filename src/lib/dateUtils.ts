@@ -53,9 +53,10 @@ export function computeEffectiveStatus(
   storedStatus: MembershipStatus,
   todayStr: string = getTodayStr()
 ): MembershipStatus {
+  if (storedStatus === 'Expired') return 'Expired';
   if (storedStatus === 'Inactive') return 'Inactive';
   if (!renewalDate) return storedStatus;
-  return renewalDate < todayStr ? 'Expired' : 'Active';
+  return renewalDate < todayStr ? 'Inactive' : 'Active';
 }
 
 export function calculateStatusFromRenewal(
@@ -88,7 +89,7 @@ export function formatDisplayDate(dateStr: string): string {
 
 export function formatPKR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `RPM ${safe.toLocaleString('en-US')}`;
+  return `${safe.toLocaleString('en-US')} RM`;
 }
 
 export interface CalendarCell {
