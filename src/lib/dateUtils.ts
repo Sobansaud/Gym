@@ -88,7 +88,7 @@ export function formatDisplayDate(dateStr: string): string {
 
 export function formatPKR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `PKR ${safe.toLocaleString('en-PK')}`;
+  return `RPM ${safe.toLocaleString('en-US')}`;
 }
 
 export interface CalendarCell {

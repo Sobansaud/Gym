@@ -10,7 +10,7 @@ import {
   isExpiringSoon,
 } from '../lib/dateUtils';
 import { renewMembership } from '../services/gymService';
-import { Member } from '../types/gym';
+import { Member, WalkInPaymentMethod } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
 
 interface RenewalsPageProps {
@@ -30,6 +30,7 @@ export function RenewalsPage({
   const [editingMember, setEditingMember] = useState<Member | null>(null);
   const [newRenewalDate, setNewRenewalDate] = useState<string>('');
   const [newMonthlyFee, setNewMonthlyFee] = useState<string>('');
+  const [paymentMethod, setPaymentMethod] = useState<WalkInPaymentMethod>('Cash');
   const [saving, setSaving] = useState<boolean>(false);
 
   const todayStr = getTodayStr();
@@ -70,6 +71,7 @@ export function RenewalsPage({
     setEditingMember(member);
     setNewRenewalDate(addMonthsToDateStr(baseDate, 1));
     setNewMonthlyFee(String(member.monthlyFee));
+    setPaymentMethod('Cash');
   };
 
   const applyPresetMonths = (months: number) => {
@@ -83,7 +85,12 @@ export function RenewalsPage({
     if (!editingMember) return;
     setSaving(true);
     try {
-      await renewMembership(editingMember.memberId, newRenewalDate, Number(newMonthlyFee));
+      await renewMembership(
+        editingMember.memberId,
+        newRenewalDate,
+        Number(newMonthlyFee),
+        paymentMethod
+      );
       onNotify(
         'success',
         'Membership Renewed',
@@ -103,28 +110,28 @@ export function RenewalsPage({
         <h2 className="text-2xl font-bold text-white font-display tracking-tight">
           Membership Renewal Management
         </h2>
-        <p className="text-sm text-gray-400 mt-0.5">
+        <p className="text-sm text-slate-400 mt-0.5">
           Track expiring memberships within {expiringSoonDays} days, renew expired plans, and update
-          monthly PKR fees without altering attendance history.
+          monthly RPM fees without altering attendance history.
         </p>
       </div>
 
       {/* Summary Counts */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-[#131519] border border-amber-500/30 rounded-xl p-4">
+        <div className="bg-[#0F172A] border border-amber-500/30 rounded-xl p-4">
           <p className="text-xs text-amber-300">Expiring Within {expiringSoonDays} Days</p>
           <p className="text-2xl font-bold text-amber-400 font-mono tabular-nums mt-1">
             {categorized.expiringSoon.length}
           </p>
         </div>
-        <div className="bg-[#131519] border border-red-500/30 rounded-xl p-4">
+        <div className="bg-[#0F172A] border border-red-500/30 rounded-xl p-4">
           <p className="text-xs text-red-300">Expired Memberships</p>
           <p className="text-2xl font-bold text-red-400 font-mono tabular-nums mt-1">
             {categorized.expired.length}
           </p>
         </div>
-        <div className="bg-[#131519] border border-white/10 rounded-xl p-4">
-          <p className="text-xs text-gray-400">Active Beyond {expiringSoonDays} Days</p>
+        <div className="bg-[#0F172A] border border-white/10 rounded-xl p-4">
+          <p className="text-xs text-slate-400">Active Beyond {expiringSoonDays} Days</p>
           <p className="text-2xl font-bold text-emerald-400 font-mono tabular-nums mt-1">
             {categorized.activeOk.length}
           </p>
@@ -147,8 +154,8 @@ export function RenewalsPage({
             onClick={() => setFilterTab(tab.id)}
             className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               filterTab === tab.id
-                ? 'bg-orange-500 text-white'
-                : 'bg-[#131519] text-gray-400 hover:text-gray-100 border border-white/10'
+                ? 'bg-cyan-500 text-white'
+                : 'bg-[#0F172A] text-slate-400 hover:text-slate-100 border border-white/10'
             }`}
           >
             {tab.label}
@@ -158,9 +165,9 @@ export function RenewalsPage({
 
       {/* Renewal List */}
       {displayedMembers.length === 0 ? (
-        <div className="bg-[#131519] border border-white/10 rounded-xl p-12 text-center space-y-2">
+        <div className="bg-[#0F172A] border border-white/10 rounded-xl p-12 text-center space-y-2">
           <RefreshCw className="w-8 h-8 text-gray-600 mx-auto" />
-          <p className="text-sm text-gray-400">No memberships found in this renewal category.</p>
+          <p className="text-sm text-slate-400">No memberships found in this renewal category.</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -174,7 +181,7 @@ export function RenewalsPage({
                 ? 'border-red-500/35 bg-red-500/[0.03]'
                 : expSoon
                   ? 'border-amber-500/40 bg-amber-500/[0.04]'
-                  : 'border-white/10 bg-[#131519]';
+                  : 'border-white/10 bg-[#0F172A]';
 
             return (
               <div
@@ -186,11 +193,11 @@ export function RenewalsPage({
                     <button
                       type="button"
                       onClick={() => onOpenProfile(member.memberId)}
-                      className="text-base font-semibold text-white hover:text-orange-400 text-left cursor-pointer transition-colors"
+                      className="text-base font-semibold text-white hover:text-cyan-400 text-left cursor-pointer transition-colors"
                     >
                       {member.fullName}
                     </button>
-                    <p className="text-xs font-mono text-gray-400 mt-0.5">
+                    <p className="text-xs font-mono text-slate-400 mt-0.5">
                       {member.memberId} · {member.phone}
                     </p>
                   </div>
@@ -199,14 +206,14 @@ export function RenewalsPage({
 
                 <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-white/8">
                   <div>
-                    <span className="text-gray-500 block">Current Monthly Fee</span>
+                    <span className="text-slate-400 block">Current Monthly Fee</span>
                     <span className="text-sm font-mono tabular-nums font-semibold text-white mt-0.5 block">
                       {formatPKR(member.monthlyFee)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-gray-500 block">Renewal Date</span>
-                    <span className="text-sm font-mono tabular-nums text-gray-200 mt-0.5 block">
+                    <span className="text-slate-400 block">Renewal Date</span>
+                    <span className="text-sm font-mono tabular-nums text-slate-200 mt-0.5 block">
                       {formatDisplayDate(member.renewalDate)}
                     </span>
                   </div>
@@ -216,14 +223,14 @@ export function RenewalsPage({
                   <button
                     type="button"
                     onClick={() => onOpenProfile(member.memberId)}
-                    className="text-xs font-medium text-gray-400 hover:text-white cursor-pointer"
+                    className="text-xs font-medium text-slate-400 hover:text-white cursor-pointer"
                   >
                     Open Profile & Attendance
                   </button>
                   <button
                     type="button"
                     onClick={() => openRenewModal(member)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-cyan-500 hover:bg-cyan-600 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
                   >
                     <CalendarPlus className="w-3.5 h-3.5" />
                     <span>Renew & Update Fee</span>
@@ -244,21 +251,21 @@ export function RenewalsPage({
         >
           <form
             onSubmit={handleConfirmRenewal}
-            className="w-full max-w-md bg-[#131519] border border-white/10 rounded-xl p-6 space-y-5 shadow-2xl"
+            className="w-full max-w-md bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-5 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-semibold text-white font-display">
                   Renew Membership
                 </h3>
-                <p className="text-xs text-gray-400">
+                <p className="text-xs text-slate-400">
                   {editingMember.fullName} ({editingMember.memberId})
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditingMember(null)}
-                className="p-1.5 text-gray-400 hover:text-white rounded-md cursor-pointer"
+                className="p-1.5 text-slate-400 hover:text-white rounded-md cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -266,14 +273,14 @@ export function RenewalsPage({
 
             <div className="space-y-3">
               <div>
-                <span className="block text-xs text-gray-400 mb-1.5">Quick Extend</span>
+                <span className="block text-xs text-slate-400 mb-1.5">Quick Extend</span>
                 <div className="flex items-center gap-2">
                   {[1, 3, 6].map((m) => (
                     <button
                       key={m}
                       type="button"
                       onClick={() => applyPresetMonths(m)}
-                      className="px-3 py-1.5 text-xs font-medium text-gray-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg cursor-pointer"
                     >
                       +{m} {m === 1 ? 'Month' : 'Months'}
                     </button>
@@ -282,7 +289,7 @@ export function RenewalsPage({
               </div>
 
               <div>
-                <label htmlFor="renew-date" className="block text-xs font-medium text-gray-300 mb-1.5">
+                <label htmlFor="renew-date" className="block text-xs font-medium text-slate-300 mb-1.5">
                   New Renewal Date *
                 </label>
                 <input
@@ -291,13 +298,13 @@ export function RenewalsPage({
                   required
                   value={newRenewalDate}
                   onChange={(e) => setNewRenewalDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               <div>
-                <label htmlFor="renew-fee" className="block text-xs font-medium text-gray-300 mb-1.5">
-                  Monthly Fee (PKR) *
+                <label htmlFor="renew-fee" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Monthly Fee (RPM) *
                 </label>
                 <input
                   id="renew-fee"
@@ -307,11 +314,26 @@ export function RenewalsPage({
                   max={500000}
                   value={newMonthlyFee}
                   onChange={(e) => setNewMonthlyFee(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
-              <p className="text-xs text-gray-400 bg-[#0B0C0E] border border-white/8 rounded-lg p-3">
+              <div>
+                <label htmlFor="renew-method" className="block text-xs font-medium text-slate-300 mb-1.5">
+                  Payment Method *
+                </label>
+                <select
+                  id="renew-method"
+                  value={paymentMethod}
+                  onChange={(e) => setPaymentMethod(e.target.value as WalkInPaymentMethod)}
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="Scan">Scan</option>
+                </select>
+              </div>
+
+              <p className="text-xs text-slate-400 bg-[#090F1D] border border-white/8 rounded-lg p-3">
                 Membership status will automatically become{' '}
                 <span className="font-semibold text-white">
                   {newRenewalDate < todayStr ? 'Expired' : 'Active'}
@@ -325,14 +347,14 @@ export function RenewalsPage({
                 type="button"
                 disabled={saving}
                 onClick={() => setEditingMember(null)}
-                className="px-4 py-2 text-sm font-medium text-gray-300 bg-[#1B1E24] border border-white/10 rounded-lg cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-slate-300 bg-[#1E293B] border border-white/10 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-cyan-500 hover:bg-cyan-600 rounded-lg cursor-pointer disabled:opacity-50"
               >
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 <span>Save Renewal</span>

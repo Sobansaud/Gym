@@ -1,19 +1,48 @@
-import { Timestamp } from 'firebase/firestore';
-
-export type Gender = 'Male' | 'Female' | 'Other';
 export type MembershipStatus = 'Active' | 'Expired' | 'Inactive';
 export type AttendanceStatus = 'Present' | 'Absent';
+export type WalkInPaymentMethod = 'Cash' | 'Scan';
 
 export type NavSection =
-  | 'dashboard'
-  | 'add-member'
-  | 'members'
-  | 'member-profile'
-  | 'attendance'
-  | 'renewals'
-  | 'settings';
+  | 'members-hub'
+  | 'members-directory'
+  | 'attendance-section'
+  | 'payments-section'
+  | 'payment-date-section'
+  | 'grand-total-section'
+  | 'member-profile';
 
-// Synchronized verbatim with firebase-blueprint.json
+export type PaymentDateTab =
+  | 'tomorrow'
+  | 'today'
+  | 'past-due'
+  | 'already-paid'
+  | 'unpaid';
+
+export type PaymentsTab =
+  | 'members-cash'
+  | 'members-scan'
+  | 'walkin-cash'
+  | 'walkin-scan'
+  | 'beverage-cash'
+  | 'beverage-scan';
+
+export type BeverageCategory = 'Water' | 'Drinks' | 'Proteins';
+
+export type MembersHubTab =
+  | 'add-member'
+  | 'edit-member'
+  | 'expired-members';
+
+export type GrandTotalTab =
+  | 'cash-membership-walkin'
+  | 'scan-membership-walkin'
+  | 'cash-drinks-proteins'
+  | 'scan-drinks-proteins'
+  | 'grand-total-summary';
+
+export type MembersDirectoryTab = 'total-members' | 'expired-members';
+export type AttendanceSectionTab = 'members-attendance' | 'walk-in-customers';
+
 export const FIELD_LIMITS = {
   memberIdMin: 3,
   memberIdMax: 32,
@@ -21,18 +50,13 @@ export const FIELD_LIMITS = {
   fullNameMax: 100,
   phoneMin: 7,
   phoneMax: 24,
-  emailMax: 120,
-  addressMin: 2,
+  addressMin: 0,
   addressMax: 250,
-  ageMin: 10,
-  ageMax: 110,
   monthlyFeeMin: 0,
   monthlyFeeMax: 500000,
   thumbMaxChars: 60000,
   cardImageMaxChars: 750000,
   noteMax: 200,
-  gymNameMin: 2,
-  gymNameMax: 100,
 } as const;
 
 export const REGEX_PATTERNS = {
@@ -46,9 +70,6 @@ export interface Member {
   memberId: string;
   fullName: string;
   phone: string;
-  email: string;
-  gender: Gender;
-  age: number;
   address: string;
   monthlyFee: number;
   startDate: string; // YYYY-MM-DD
@@ -58,17 +79,14 @@ export interface Member {
   idCardThumb: string;
   isDemo: boolean;
   createdBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface MemberFormInput {
   memberId: string;
   fullName: string;
   phone: string;
-  email: string;
-  gender: Gender;
-  age: number;
   address: string;
   monthlyFee: number;
   startDate: string;
@@ -85,7 +103,7 @@ export interface MemberCard {
   imageDataUrl: string;
   mimeType: string;
   updatedBy: string;
-  updatedAt: Timestamp;
+  updatedAt: string;
 }
 
 export interface AttendanceRecord {
@@ -97,30 +115,67 @@ export interface AttendanceRecord {
   status: AttendanceStatus;
   note: string;
   markedBy: string;
-  createdAt: Timestamp;
-  updatedAt: Timestamp;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface GymSettings {
-  gymName: string;
-  ownerName: string;
-  contactPhone: string;
-  address: string;
-  currency: 'PKR';
-  defaultMonthlyFee: number;
-  expiringSoonDays: number;
-  demoSeeded: boolean;
-  updatedBy: string;
-  updatedAt: Timestamp;
+export interface WalkInCustomer {
+  id: number;
+  customerName: string;
+  phone: string;
+  paymentMethod: WalkInPaymentMethod;
+  amount: number;
+  visitDate: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
-export interface AdminUser {
-  uid: string;
-  email: string;
-  name: string;
-  role: 'admin';
-  addedBy: string;
-  createdAt: Timestamp;
+export interface WalkInCustomerInput {
+  customerName: string;
+  phone: string;
+  paymentMethod: WalkInPaymentMethod;
+  amount: number;
+  visitDate: string;
+}
+
+export interface MemberPayment {
+  id: number;
+  memberId: string;
+  fullName: string;
+  phone: string;
+  amount: number;
+  paymentMethod: WalkInPaymentMethod;
+  paymentDate: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface MemberPaymentInput {
+  memberId: string;
+  amount: number;
+  paymentMethod: WalkInPaymentMethod;
+  paymentDate: string;
+  note?: string;
+}
+
+export interface BeverageSale {
+  id: number;
+  category: BeverageCategory;
+  itemName: string;
+  quantity: number;
+  amount: number;
+  paymentMethod: WalkInPaymentMethod;
+  saleDate: string;
+  createdAt: string;
+}
+
+export interface BeverageSaleInput {
+  category: BeverageCategory;
+  itemName: string;
+  quantity: number;
+  amount: number;
+  paymentMethod: WalkInPaymentMethod;
+  saleDate: string;
 }
 
 export interface ToastMessage {

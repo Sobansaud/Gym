@@ -76,15 +76,15 @@ export function MemberProfilePage({
 
   if (!member) {
     return (
-      <div className="bg-[#131519] border border-white/10 rounded-xl p-10 text-center space-y-4">
+      <div className="bg-[#0F172A] border border-white/10 rounded-xl p-10 text-center space-y-4">
         <h3 className="text-lg font-semibold text-white font-display">Member Not Found</h3>
-        <p className="text-sm text-gray-400">
+        <p className="text-sm text-slate-400">
           This member record may have been deleted or is no longer available.
         </p>
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg cursor-pointer"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-500 hover:bg-cyan-600 text-white text-sm font-medium rounded-lg cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Members</span>
@@ -131,7 +131,7 @@ export function MemberProfilePage({
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-lg bg-[#131519] hover:bg-[#1B1E24] border border-white/10 text-gray-300 cursor-pointer"
+            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-white/10 text-slate-300 cursor-pointer"
             aria-label="Back to Members"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -143,8 +143,8 @@ export function MemberProfilePage({
               </h2>
               <StatusLabel status={effectiveStatus} expiringSoon={expSoon} daysLeft={daysLeft} />
             </div>
-            <p className="text-xs font-mono text-gray-400 mt-0.5">
-              Member ID: <span className="text-orange-400">{member.memberId}</span>
+            <p className="text-xs font-mono text-slate-400 mt-0.5">
+              Member ID: <span className="text-cyan-400">{member.memberId}</span>
               {member.isDemo ? ' · Sample Demo Member' : ''}
             </p>
           </div>
@@ -154,7 +154,7 @@ export function MemberProfilePage({
           <button
             type="button"
             onClick={() => onEdit(member)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <Pencil className="w-4 h-4" />
             <span>Edit Member</span>
@@ -173,66 +173,56 @@ export function MemberProfilePage({
       {/* Member Info + ID Card Image */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Profile Details */}
-        <section className="lg:col-span-7 bg-[#131519] border border-white/10 rounded-xl p-6 space-y-5">
+        <section className="lg:col-span-7 bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-5">
           <h3 className="text-base font-semibold text-white font-display border-b border-white/10 pb-3">
             Member Details
           </h3>
 
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-sm">
             <div>
-              <dt className="text-xs text-gray-500">Full Name</dt>
-              <dd className="text-gray-100 font-medium mt-0.5">{member.fullName}</dd>
+              <dt className="text-xs text-slate-400">Full Name</dt>
+              <dd className="text-slate-100 font-medium mt-0.5">{member.fullName}</dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Member ID</dt>
-              <dd className="text-orange-300 font-mono mt-0.5">{member.memberId}</dd>
+              <dt className="text-xs text-slate-400">Member ID</dt>
+              <dd className="text-cyan-300 font-mono mt-0.5">{member.memberId}</dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">WhatsApp / Mobile Number</dt>
-              <dd className="text-gray-100 font-mono mt-0.5">{member.phone}</dd>
+              <dt className="text-xs text-slate-400">WhatsApp / Mobile Number</dt>
+              <dd className="text-slate-100 font-mono mt-0.5">{member.phone}</dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Email Address</dt>
-              <dd className="text-gray-100 mt-0.5 break-all">{member.email || 'Not provided'}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-gray-500">Gender & Age</dt>
-              <dd className="text-gray-100 mt-0.5">
-                {member.gender} · <span className="font-mono tabular-nums">{member.age}</span> years
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-gray-500">Monthly Membership Fee</dt>
+              <dt className="text-xs text-slate-400">Monthly Membership Fee</dt>
               <dd className="text-emerald-400 font-mono tabular-nums font-semibold mt-0.5">
                 {formatPKR(member.monthlyFee)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Membership Start Date</dt>
-              <dd className="text-gray-100 font-mono tabular-nums mt-0.5">
+              <dt className="text-xs text-slate-400">Membership Start Date</dt>
+              <dd className="text-slate-100 font-mono tabular-nums mt-0.5">
                 {formatDisplayDate(member.startDate)}
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-gray-500">Membership Renewal Date</dt>
-              <dd className="text-gray-100 font-mono tabular-nums mt-0.5">
+              <dt className="text-xs text-slate-400">Membership Renewal Date</dt>
+              <dd className="text-slate-100 font-mono tabular-nums mt-0.5">
                 {formatDisplayDate(member.renewalDate)}
               </dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs text-gray-500">Residential Address</dt>
-              <dd className="text-gray-100 mt-0.5 leading-relaxed">{member.address}</dd>
+              <dt className="text-xs text-slate-400">Residential Address</dt>
+              <dd className="text-slate-100 mt-0.5 leading-relaxed">{member.address}</dd>
             </div>
           </dl>
         </section>
 
         {/* Uploaded ID Card Image */}
-        <section className="lg:col-span-5 bg-[#131519] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
+        <section className="lg:col-span-5 bg-[#0F172A] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
             <h3 className="text-base font-semibold text-white font-display">
               Member ID Card Image
             </h3>
-            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/25 rounded-lg cursor-pointer transition-colors">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 rounded-lg cursor-pointer transition-colors">
               {uploadingCard ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
@@ -249,9 +239,9 @@ export function MemberProfilePage({
             </label>
           </div>
 
-          <div className="flex-1 flex items-center justify-center rounded-xl bg-[#0B0C0E] border border-white/8 overflow-hidden min-h-[220px] relative">
+          <div className="flex-1 flex items-center justify-center rounded-xl bg-[#090F1D] border border-white/8 overflow-hidden min-h-[220px] relative">
             {loadingCard ? (
-              <Loader2 className="w-7 h-7 text-orange-400 animate-spin" />
+              <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
             ) : cardImageUrl ? (
               <>
                 <img
@@ -271,8 +261,8 @@ export function MemberProfilePage({
             ) : (
               <div className="p-6 text-center space-y-2">
                 <CreditCard className="w-8 h-8 text-gray-600 mx-auto" />
-                <p className="text-sm text-gray-400">No ID card uploaded yet</p>
-                <p className="text-xs text-gray-500">
+                <p className="text-sm text-slate-400">No ID card uploaded yet</p>
+                <p className="text-xs text-slate-400">
                   Use &ldquo;Upload ID Card&rdquo; above to attach an ID card image.
                 </p>
               </div>

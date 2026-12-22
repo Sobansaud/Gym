@@ -1,0 +1,812 @@
+import 'dotenv/config';
+import express from 'express';
+import { ensureSchema, pool } from './db.js';
+
+const app = express();
+const PORT = Number(process.env.PORT || 4000);
+
+app.use(express.json({ limit: '5mb' }));
+
+function mapMemberRow(row: Record<string, unknown>) {
+  return {
+    memberId: row.member_id as string,
+    fullName: row.full_name as string,
+    phone: row.phone as string,
+    address: row.address as string,
+    monthlyFee: Number(row.monthly_fee),
+    startDate: row.start_date as string,
+    renewalDate: row.renewal_date as string,
+    status: row.status as 'Active' | 'Expired' | 'Inactive',
+    hasIdCard: Boolean(row.has_id_card),
+    idCardThumb: (row.id_card_thumb as string) || '',
+    isDemo: Boolean(row.is_demo),
+    createdBy: (row.created_by as string) || 'admin',
+    createdAt: new Date(row.created_at as string).toISOString(),
+    updatedAt: new Date(row.updated_at as string).toISOString(),
+  };
+}
+
+function mapAttendanceRow(row: Record<string, unknown>) {
+  return {
+    id: row.id as string,
+    memberId: row.member_id as string,
+    date: row.date as string,
+    monthKey: row.month_key as string,
+    memberMonthKey: row.member_month_key as string,
+    status: row.status as 'Present' | 'Absent',
+    note: (row.note as string) || '',
+    markedBy: (row.marked_by as string) || 'admin',
+    createdAt: new Date(row.created_at as string).toISOString(),
+    updatedAt: new Date(row.updated_at as string).toISOString(),
+  };
+}
+
+app.get('/api/health', async (_req, res) => {
+  try {
+    await pool.query('SELECT 1');
+    res.json({ ok: true, database: 'gym' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: (err as Error).message });
+  }
+});
+
+// List all members
+app.get('/api/members', async (_req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM members ORDER BY created_at DESC'
+    );
+    res.json(result.rows.map(mapMemberRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Create a member
+app.post('/api/members', async (req, res) => {
+  const {
+    memberId,
+    fullName,
+    phone,
+    address,
+    monthlyFee,
+    startDate,
+    renewalDate,
+    status,
+    imageDataUrl,
+    thumbDataUrl,
+    mimeType,
+    createdBy = 'admin',
+  } = req.body;
+
+  const id = String(memberId || '').trim();
+  if (!id) {
+    res.status(400).json({ error: 'Member ID is required.' });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const existing = await client.query(
+      'SELECT member_id FROM members WHERE member_id = $1',
+      [id]
+    );
+    if (existing.rowCount && existing.rowCount > 0) {
+      await client.query('ROLLBACK');
+      res.status(409).json({
+        error: `Member ID "${id}" already exists. Please choose a unique Member ID.`,
+      });
+      return;
+    }
+
+    const hasIdCard = Boolean(imageDataUrl && thumbDataUrl);
+    const inserted = await client.query(
+      `INSERT INTO members (
+        member_id, full_name, phone, address, monthly_fee,
+        start_date, renewal_date, status, has_id_card, id_card_thumb,
+        is_demo, created_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11)
+      RETURNING *`,
+      [
+        id,
+        String(fullName || '').trim(),
+        String(phone || '').trim(),
+        String(address || '').trim(),
+        Math.round(Number(monthlyFee) || 0),
+        startDate,
+        renewalDate,
+        status || 'Active',
+        hasIdCard,
+        hasIdCard ? String(thumbDataUrl) : '',
+        createdBy,
+      ]
+    );
+
+    if (hasIdCard) {
+      await client.query(
+        `INSERT INTO member_cards (member_id, image_data_url, mime_type, updated_by)
+         VALUES ($1, $2, $3, $4)`,
+        [id, imageDataUrl, mimeType || 'image/jpeg', createdBy]
+      );
+    }
+
+    await client.query('COMMIT');
+    res.status(201).json(mapMemberRow(inserted.rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Update a member
+app.put('/api/members/:memberId', async (req, res) => {
+  const id = req.params.memberId;
+  const {
+    fullName,
+    phone,
+    address,
+    monthlyFee,
+    startDate,
+    renewalDate,
+    status,
+    imageDataUrl,
+    thumbDataUrl,
+    mimeType,
+    removeIdCard,
+    updatedBy = 'admin',
+  } = req.body;
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const current = await client.query(
+      'SELECT has_id_card, id_card_thumb FROM members WHERE member_id = $1',
+      [id]
+    );
+    if (!current.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: `Member "${id}" not found.` });
+      return;
+    }
+
+    let nextHasIdCard = Boolean(current.rows[0].has_id_card);
+    let nextThumb = String(current.rows[0].id_card_thumb || '');
+
+    if (removeIdCard) {
+      nextHasIdCard = false;
+      nextThumb = '';
+      await client.query('DELETE FROM member_cards WHERE member_id = $1', [id]);
+    } else if (imageDataUrl && thumbDataUrl) {
+      nextHasIdCard = true;
+      nextThumb = String(thumbDataUrl);
+      await client.query(
+        `INSERT INTO member_cards (member_id, image_data_url, mime_type, updated_by, updated_at)
+         VALUES ($1, $2, $3, $4, NOW())
+         ON CONFLICT (member_id) DO UPDATE SET
+           image_data_url = EXCLUDED.image_data_url,
+           mime_type = EXCLUDED.mime_type,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = NOW()`,
+        [id, imageDataUrl, mimeType || 'image/jpeg', updatedBy]
+      );
+    }
+
+    const updated = await client.query(
+      `UPDATE members SET
+        full_name = $2,
+        phone = $3,
+        address = $4,
+        monthly_fee = $5,
+        start_date = $6,
+        renewal_date = $7,
+        status = $8,
+        has_id_card = $9,
+        id_card_thumb = $10,
+        updated_at = NOW()
+      WHERE member_id = $1
+      RETURNING *`,
+      [
+        id,
+        String(fullName || '').trim(),
+        String(phone || '').trim(),
+        String(address || '').trim(),
+        Math.round(Number(monthlyFee) || 0),
+        startDate,
+        renewalDate,
+        status || 'Active',
+        nextHasIdCard,
+        nextThumb,
+      ]
+    );
+
+    await client.query('COMMIT');
+    res.json(mapMemberRow(updated.rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Delete a member (cascades to member_cards and attendance)
+app.delete('/api/members/:memberId', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'DELETE FROM members WHERE member_id = $1',
+      [req.params.memberId]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Get member ID card
+app.get('/api/members/:memberId/card', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM member_cards WHERE member_id = $1',
+      [req.params.memberId]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Card not found.' });
+      return;
+    }
+    const row = result.rows[0];
+    res.json({
+      memberId: row.member_id,
+      imageDataUrl: row.image_data_url,
+      mimeType: row.mime_type,
+      updatedBy: row.updated_by,
+      updatedAt: new Date(row.updated_at).toISOString(),
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Upload or replace member ID card
+app.put('/api/members/:memberId/card', async (req, res) => {
+  const id = req.params.memberId;
+  const { imageDataUrl, thumbDataUrl, mimeType, updatedBy = 'admin' } = req.body;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO member_cards (member_id, image_data_url, mime_type, updated_by, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (member_id) DO UPDATE SET
+         image_data_url = EXCLUDED.image_data_url,
+         mime_type = EXCLUDED.mime_type,
+         updated_by = EXCLUDED.updated_by,
+         updated_at = NOW()`,
+      [id, imageDataUrl, mimeType || 'image/jpeg', updatedBy]
+    );
+    await client.query(
+      `UPDATE members SET has_id_card = TRUE, id_card_thumb = $2, updated_at = NOW() WHERE member_id = $1`,
+      [id, thumbDataUrl || '']
+    );
+    await client.query('COMMIT');
+    res.json({ ok: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+function addOneMonthStr(dateStr: string): string {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, d || 1);
+  const targetDay = dt.getDate();
+  dt.setMonth(dt.getMonth() + 1);
+  if (dt.getDate() !== targetDay) {
+    dt.setDate(0);
+  }
+  const yyyy = dt.getFullYear();
+  const mm = String(dt.getMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+// Mark member inactive (moves to Expired list)
+app.patch('/api/members/:memberId/inactive', async (req, res) => {
+  const id = req.params.memberId;
+  try {
+    const result = await pool.query(
+      `UPDATE members SET
+        status = 'Inactive',
+        updated_at = NOW()
+      WHERE member_id = $1
+      RETURNING *`,
+      [id]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    res.json(mapMemberRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Renew membership / update payment date (and log member_payments)
+app.patch('/api/members/:memberId/renew', async (req, res) => {
+  const id = req.params.memberId;
+  const { renewalDate, monthlyFee, paymentMethod = 'Cash' } = req.body;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const nextStatus = renewalDate < todayStr ? 'Expired' : 'Active';
+    const fee = Math.round(Number(monthlyFee) || 0);
+    const result = await client.query(
+      `UPDATE members SET
+        renewal_date = $2,
+        monthly_fee = $3,
+        status = $4,
+        updated_at = NOW()
+      WHERE member_id = $1
+      RETURNING *`,
+      [id, renewalDate, fee, nextStatus]
+    );
+    if (!result.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+
+    const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
+    await client.query(
+      `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, fee, method, todayStr, `Membership renewed until ${renewalDate}`]
+    );
+
+    await client.query('COMMIT');
+    res.json(mapMemberRow(result.rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Attendance by date
+app.get('/api/attendance', async (req, res) => {
+  const dateStr = String(req.query.date || '');
+  if (!dateStr) {
+    res.status(400).json({ error: 'date query parameter is required.' });
+    return;
+  }
+  try {
+    const result = await pool.query(
+      'SELECT * FROM attendance WHERE date = $1',
+      [dateStr]
+    );
+    res.json(result.rows.map(mapAttendanceRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Attendance for a member in a month
+app.get('/api/attendance/member/:memberId', async (req, res) => {
+  const memberId = req.params.memberId;
+  const monthKey = String(req.query.monthKey || '');
+  if (!monthKey) {
+    res.status(400).json({ error: 'monthKey query parameter is required.' });
+    return;
+  }
+  try {
+    const memberMonthKey = `${memberId}__${monthKey}`;
+    const result = await pool.query(
+      'SELECT * FROM attendance WHERE member_month_key = $1 ORDER BY date ASC',
+      [memberMonthKey]
+    );
+    res.json(result.rows.map(mapAttendanceRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Mark / update attendance
+app.put('/api/attendance', async (req, res) => {
+  const { memberId, date, status, note = '', markedBy = 'admin' } = req.body;
+  if (!memberId || !date || !status) {
+    res.status(400).json({ error: 'memberId, date, and status are required.' });
+    return;
+  }
+  const id = `${memberId}__${date}`;
+  const monthKey = String(date).slice(0, 7);
+  const memberMonthKey = `${memberId}__${monthKey}`;
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO attendance (
+        id, member_id, date, month_key, member_month_key, status, note, marked_by
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      ON CONFLICT (id) DO UPDATE SET
+        status = EXCLUDED.status,
+        note = EXCLUDED.note,
+        marked_by = EXCLUDED.marked_by,
+        updated_at = NOW()
+      RETURNING *`,
+      [id, memberId, date, monthKey, memberMonthKey, status, String(note).slice(0, 200), markedBy]
+    );
+    res.json(mapAttendanceRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Clear attendance
+app.delete('/api/attendance/:memberId/:date', async (req, res) => {
+  const id = `${req.params.memberId}__${req.params.date}`;
+  try {
+    await pool.query('DELETE FROM attendance WHERE id = $1', [id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+function mapWalkInRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    customerName: row.customer_name as string,
+    phone: row.phone as string,
+    paymentMethod: row.payment_method as 'Cash' | 'Scan',
+    amount: Number(row.amount ?? 500),
+    visitDate: row.visit_date as string,
+    createdAt: new Date(row.created_at as string).toISOString(),
+    updatedAt: new Date(row.updated_at as string).toISOString(),
+  };
+}
+
+// List walk-in customers by date
+app.get('/api/walk-ins', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const result = await pool.query(
+      'SELECT * FROM walk_in_customers WHERE visit_date = $1 ORDER BY created_at DESC',
+      [dateStr]
+    );
+    res.json(result.rows.map(mapWalkInRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Add walk-in customer
+app.post('/api/walk-ins', async (req, res) => {
+  const { customerName, phone, paymentMethod, amount = 500, visitDate } = req.body;
+  const name = String(customerName || '').trim();
+  const phoneStr = String(phone || '').trim();
+  const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const date = visitDate || new Date().toISOString().slice(0, 10);
+
+  if (!name || !phoneStr) {
+    res.status(400).json({ error: 'Customer name and phone number are required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO walk_in_customers (customer_name, phone, payment_method, amount, visit_date)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [name, phoneStr, method, amt, date]
+    );
+    res.status(201).json(mapWalkInRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Update walk-in customer
+app.put('/api/walk-ins/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { customerName, phone, paymentMethod, amount = 500, visitDate } = req.body;
+  const name = String(customerName || '').trim();
+  const phoneStr = String(phone || '').trim();
+  const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+
+  if (!name || !phoneStr) {
+    res.status(400).json({ error: 'Customer name and phone number are required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE walk_in_customers SET
+        customer_name = $2,
+        phone = $3,
+        payment_method = $4,
+        amount = $5,
+        visit_date = COALESCE($6, visit_date),
+        updated_at = NOW()
+      WHERE id = $1
+      RETURNING *`,
+      [id, name, phoneStr, method, amt, visitDate || null]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Walk-in customer not found.' });
+      return;
+    }
+    res.json(mapWalkInRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Delete walk-in customer
+app.delete('/api/walk-ins/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query(
+      'DELETE FROM walk_in_customers WHERE id = $1',
+      [id]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Walk-in customer not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+function mapMemberPaymentRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    memberId: row.member_id as string,
+    fullName: (row.full_name as string) || '',
+    phone: (row.phone as string) || '',
+    amount: Number(row.amount),
+    paymentMethod: row.payment_method as 'Cash' | 'Scan',
+    paymentDate: row.payment_date as string,
+    note: (row.note as string) || '',
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+// List member payments (by date or all)
+app.get('/api/member-payments', async (req, res) => {
+  const showAll = req.query.all === 'true';
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const result = showAll
+      ? await pool.query(
+          `SELECT mp.*, m.full_name, m.phone
+           FROM member_payments mp
+           JOIN members m ON m.member_id = mp.member_id
+           ORDER BY mp.payment_date DESC, mp.created_at DESC`
+        )
+      : await pool.query(
+          `SELECT mp.*, m.full_name, m.phone
+           FROM member_payments mp
+           JOIN members m ON m.member_id = mp.member_id
+           WHERE mp.payment_date = $1
+           ORDER BY mp.created_at DESC`,
+          [dateStr]
+        );
+    res.json(result.rows.map(mapMemberPaymentRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Record a member payment (and auto-renew member to next month)
+app.post('/api/member-payments', async (req, res) => {
+  const { memberId, amount, paymentMethod, paymentDate, note = '' } = req.body;
+  const id = String(memberId || '').trim();
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
+  const date = paymentDate || new Date().toISOString().slice(0, 10);
+
+  if (!id) {
+    res.status(400).json({ error: 'Member ID is required.' });
+    return;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const memRes = await client.query(
+      'SELECT renewal_date FROM members WHERE member_id = $1',
+      [id]
+    );
+    if (!memRes.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+
+    const currentRenewal = String(memRes.rows[0].renewal_date || date);
+    const baseDate = currentRenewal > date ? currentRenewal : date;
+    const nextRenewal = addOneMonthStr(baseDate);
+
+    await client.query(
+      `UPDATE members SET
+        renewal_date = $2,
+        monthly_fee = $3,
+        status = 'Active',
+        updated_at = NOW()
+      WHERE member_id = $1`,
+      [id, nextRenewal, amt]
+    );
+
+    const inserted = await client.query(
+      `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id`,
+      [id, amt, method, date, String(note).slice(0, 200) || `Renewed until ${nextRenewal}`]
+    );
+    const full = await client.query(
+      `SELECT mp.*, m.full_name, m.phone
+       FROM member_payments mp
+       JOIN members m ON m.member_id = mp.member_id
+       WHERE mp.id = $1`,
+      [inserted.rows[0].id]
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json(mapMemberPaymentRow(full.rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Delete a member payment
+app.delete('/api/member-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query('DELETE FROM member_payments WHERE id = $1', [id]);
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Payment record not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+function mapBeverageRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    category: row.category as 'Water' | 'Drinks' | 'Proteins',
+    itemName: (row.item_name as string) || '',
+    quantity: Number(row.quantity ?? 1),
+    amount: Number(row.amount ?? 0),
+    paymentMethod: row.payment_method as 'Cash' | 'Scan',
+    saleDate: row.sale_date as string,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+// List beverage / protein sales by date
+app.get('/api/beverage-sales', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const result = await pool.query(
+      'SELECT * FROM beverage_sales WHERE sale_date = $1 ORDER BY created_at DESC',
+      [dateStr]
+    );
+    res.json(result.rows.map(mapBeverageRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Add beverage / protein sale
+app.post('/api/beverage-sales', async (req, res) => {
+  const { category, itemName = '', quantity = 1, amount, paymentMethod, saleDate } = req.body;
+  const validCat = category === 'Drinks' || category === 'Proteins' ? category : 'Water';
+  const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
+  const qty = Math.max(1, Math.round(Number(quantity) || 1));
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const date = saleDate || new Date().toISOString().slice(0, 10);
+  const label = String(itemName || '').trim() || validCat;
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, sale_date)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING *`,
+      [validCat, label, qty, amt, method, date]
+    );
+    res.status(201).json(mapBeverageRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Delete beverage / protein sale
+app.delete('/api/beverage-sales/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query('DELETE FROM beverage_sales WHERE id = $1', [id]);
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Sale record not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Grand total summary (today & date-wise range)
+app.get('/api/grand-total', async (req, res) => {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const fromDate = String(req.query.from || todayStr);
+  const toDate = String(req.query.to || fromDate);
+
+  try {
+    const [mpRes, wiRes, bevRes] = await Promise.all([
+      pool.query(
+        `SELECT mp.*, m.full_name, m.phone
+         FROM member_payments mp
+         JOIN members m ON m.member_id = mp.member_id
+         WHERE mp.payment_date >= $1 AND mp.payment_date <= $2
+         ORDER BY mp.payment_date DESC, mp.created_at DESC`,
+        [fromDate, toDate]
+      ),
+      pool.query(
+        `SELECT * FROM walk_in_customers
+         WHERE visit_date >= $1 AND visit_date <= $2
+         ORDER BY visit_date DESC, created_at DESC`,
+        [fromDate, toDate]
+      ),
+      pool.query(
+        `SELECT * FROM beverage_sales
+         WHERE sale_date >= $1 AND sale_date <= $2
+         ORDER BY sale_date DESC, created_at DESC`,
+        [fromDate, toDate]
+      ),
+    ]);
+
+    res.json({
+      fromDate,
+      toDate,
+      memberPayments: mpRes.rows.map(mapMemberPaymentRow),
+      walkIns: wiRes.rows.map(mapWalkInRow),
+      beverageSales: bevRes.rows.map(mapBeverageRow),
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+ensureSchema()
+  .then(() => {
+    app.listen(PORT, () => {
+      console.log(`Gym PostgreSQL API server running on http://localhost:${PORT}`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize PostgreSQL schema:', err);
+    process.exit(1);
+  });

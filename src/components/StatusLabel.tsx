@@ -38,7 +38,7 @@ export function StatusLabel({ status, expiringSoon, daysLeft }: StatusLabelProps
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-gray-400 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 whitespace-nowrap">
       <PauseCircle className="w-3.5 h-3.5 shrink-0" />
       <span>Inactive</span>
     </span>

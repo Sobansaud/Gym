@@ -151,7 +151,7 @@ export function AttendanceHubPage({
           <h2 className="text-2xl font-bold text-white font-display tracking-tight">
             Daily Attendance Roll Call
           </h2>
-          <p className="text-sm text-gray-400 mt-0.5">
+          <p className="text-sm text-slate-400 mt-0.5">
             Mark daily Present/Absent status or click any member to open their monthly calendar.
           </p>
         </div>
@@ -162,13 +162,13 @@ export function AttendanceHubPage({
             aria-label="Attendance Date"
             value={selectedDate}
             onChange={(e) => setSelectedDate(e.target.value || todayStr)}
-            className="px-3.5 py-2 text-sm font-mono bg-[#12141A] border border-white/15 rounded-lg text-white focus:outline-none focus:border-orange-500"
+            className="px-3.5 py-2 text-sm font-mono bg-[#12141A] border border-white/15 rounded-lg text-white focus:outline-none focus:border-cyan-500"
           />
           {selectedDate !== todayStr && (
             <button
               type="button"
               onClick={() => setSelectedDate(todayStr)}
-              className="px-3 py-2 text-xs font-medium text-orange-400 bg-orange-500/10 border border-orange-500/25 rounded-lg cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 text-xs font-medium text-cyan-400 bg-cyan-500/10 border border-cyan-500/25 rounded-lg cursor-pointer whitespace-nowrap"
             >
               Today
             </button>
@@ -179,20 +179,20 @@ export function AttendanceHubPage({
       {/* Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
         <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-gray-400">Present · {formatDisplayDate(selectedDate)}</p>
+          <p className="text-xs text-slate-400">Present · {formatDisplayDate(selectedDate)}</p>
           <p className="text-2xl font-bold text-emerald-400 font-mono tabular-nums sm:mt-1">
             {summary.present}
           </p>
         </div>
         <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-gray-400">Absent · {formatDisplayDate(selectedDate)}</p>
+          <p className="text-xs text-slate-400">Absent · {formatDisplayDate(selectedDate)}</p>
           <p className="text-2xl font-bold text-red-400 font-mono tabular-nums sm:mt-1">
             {summary.absent}
           </p>
         </div>
         <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-gray-400">Unmarked</p>
-          <p className="text-2xl font-bold text-gray-300 font-mono tabular-nums sm:mt-1">
+          <p className="text-xs text-slate-400">Unmarked</p>
+          <p className="text-2xl font-bold text-slate-300 font-mono tabular-nums sm:mt-1">
             {summary.unmarked}
           </p>
         </div>
@@ -201,13 +201,13 @@ export function AttendanceHubPage({
       {/* Filters */}
       <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
-          <Search className="w-4 h-4 text-gray-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search member by name, ID, or phone..."
-            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#08090C] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500"
+            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#090E17] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
           />
         </div>
 
@@ -219,8 +219,8 @@ export function AttendanceHubPage({
               onClick={() => setFilterMode(mode)}
               className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 filterMode === mode
-                  ? 'bg-orange-500 text-white'
-                  : 'bg-[#08090C] text-gray-400 hover:text-gray-200 border border-white/8'
+                  ? 'bg-cyan-500 text-white'
+                  : 'bg-[#090E17] text-slate-400 hover:text-slate-200 border border-white/8'
               }`}
             >
               {mode === 'all' ? 'All Members' : mode}
@@ -233,12 +233,12 @@ export function AttendanceHubPage({
       <div className="bg-[#12141A] border border-white/10 rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-8 flex items-center justify-center">
-            <Loader2 className="w-6 h-6 text-orange-400 animate-spin" />
+            <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
           </div>
         ) : filteredMembers.length === 0 ? (
           <div className="p-12 text-center space-y-2">
             <CalendarCheck className="w-8 h-8 text-gray-600 mx-auto" />
-            <p className="text-sm text-gray-400">No members match the selected filter.</p>
+            <p className="text-sm text-slate-400">No members match the selected filter.</p>
           </div>
         ) : (
           <div className="divide-y divide-white/8">
@@ -257,14 +257,14 @@ export function AttendanceHubPage({
                         <button
                           type="button"
                           onClick={() => onOpenMemberProfile(member.memberId)}
-                          className="text-sm font-semibold text-white hover:text-orange-400 text-left cursor-pointer transition-colors"
+                          className="text-sm font-semibold text-white hover:text-cyan-400 text-left cursor-pointer transition-colors"
                         >
                           {member.fullName}
                         </button>
-                        <span className="text-xs font-mono text-orange-300">{member.memberId}</span>
+                        <span className="text-xs font-mono text-cyan-300">{member.memberId}</span>
                         <StatusLabel status={effStatus} />
                       </div>
-                      <p className="text-xs text-gray-500 font-mono mt-0.5">{member.phone}</p>
+                      <p className="text-xs text-slate-400 font-mono mt-0.5">{member.phone}</p>
                     </div>
                   </div>
 
@@ -275,7 +275,7 @@ export function AttendanceHubPage({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         status === 'Present'
                           ? 'bg-emerald-600 text-white'
-                          : 'bg-[#1B1E26] text-gray-300 hover:bg-emerald-600/20 hover:text-emerald-300 border border-white/10'
+                          : 'bg-[#1B1E26] text-slate-300 hover:bg-emerald-600/20 hover:text-emerald-300 border border-white/10'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export function AttendanceHubPage({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         status === 'Absent'
                           ? 'bg-red-600 text-white'
-                          : 'bg-[#1B1E26] text-gray-300 hover:bg-red-600/20 hover:text-red-300 border border-white/10'
+                          : 'bg-[#1B1E26] text-slate-300 hover:bg-red-600/20 hover:text-red-300 border border-white/10'
                       }`}
                     >
                       <X className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export function AttendanceHubPage({
                       <button
                         type="button"
                         onClick={() => handleClear(member)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-gray-400 hover:text-gray-200 bg-[#08090C] border border-white/10 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 bg-[#090E17] border border-white/10 cursor-pointer"
                         title="Clear attendance mark"
                       >
                         <Eraser className="w-3.5 h-3.5" />
@@ -309,7 +309,7 @@ export function AttendanceHubPage({
                     <button
                       type="button"
                       onClick={() => onOpenMemberProfile(member.memberId)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/25 cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium text-cyan-400 bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 cursor-pointer whitespace-nowrap"
                     >
                       <CalendarDays className="w-3.5 h-3.5" />
                       <span>Monthly Calendar</span>

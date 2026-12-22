@@ -32,11 +32,11 @@ export function ConfirmModal({
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
     >
-      <div className="w-full max-w-md bg-[#131519] border border-white/10 rounded-xl p-6 space-y-5 shadow-2xl">
+      <div className="w-full max-w-md bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-5 shadow-2xl">
         <div className="flex items-start gap-3.5">
           <div
             className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
-              danger ? 'bg-red-500/15 text-red-400' : 'bg-orange-500/15 text-orange-400'
+              danger ? 'bg-red-500/15 text-red-400' : 'bg-cyan-500/15 text-cyan-400'
             }`}
           >
             <AlertTriangle className="w-5 h-5" />
@@ -45,7 +45,7 @@ export function ConfirmModal({
             <h3 id="confirm-modal-title" className="text-base font-semibold text-white font-display">
               {title}
             </h3>
-            <p className="text-sm text-gray-400 leading-relaxed">{description}</p>
+            <p className="text-sm text-slate-400 leading-relaxed">{description}</p>
           </div>
         </div>
 
@@ -54,7 +54,7 @@ export function ConfirmModal({
             type="button"
             disabled={loading}
             onClick={onCancel}
-            className="px-4 py-2 text-sm font-medium text-gray-300 bg-[#1B1E24] hover:bg-[#232730] border border-white/10 rounded-lg transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
+            className="px-4 py-2 text-sm font-medium text-slate-300 bg-[#1E293B] hover:bg-[#232730] border border-white/10 rounded-lg transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap"
           >
             {cancelLabel}
           </button>
@@ -65,7 +65,7 @@ export function ConfirmModal({
             className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors disabled:opacity-50 cursor-pointer whitespace-nowrap ${
               danger
                 ? 'bg-red-600 hover:bg-red-700'
-                : 'bg-orange-500 hover:bg-orange-600'
+                : 'bg-cyan-500 hover:bg-cyan-600'
             }`}
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}

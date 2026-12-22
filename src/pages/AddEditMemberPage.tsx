@@ -20,7 +20,7 @@ import {
   updateMember,
   validateMemberInput,
 } from '../services/gymService';
-import { Gender, Member, MemberFormInput, MembershipStatus } from '../types/gym';
+import { Member, MemberFormInput, MembershipStatus } from '../types/gym';
 
 interface AddEditMemberPageProps {
   mode: 'add' | 'edit';
@@ -49,9 +49,6 @@ export function AddEditMemberPage({
   );
   const [fullName, setFullName] = useState<string>(memberToEdit?.fullName || '');
   const [phone, setPhone] = useState<string>(memberToEdit?.phone || '');
-  const [email, setEmail] = useState<string>(memberToEdit?.email || '');
-  const [gender, setGender] = useState<Gender>(memberToEdit?.gender || 'Male');
-  const [age, setAge] = useState<string>(memberToEdit ? String(memberToEdit.age) : '24');
   const [address, setAddress] = useState<string>(memberToEdit?.address || '');
   const [monthlyFee, setMonthlyFee] = useState<string>(
     memberToEdit ? String(memberToEdit.monthlyFee) : String(defaultMonthlyFee || 4500)
@@ -148,9 +145,6 @@ export function AddEditMemberPage({
       memberId: memberId.trim(),
       fullName: fullName.trim(),
       phone: phone.trim(),
-      email: email.trim(),
-      gender,
-      age: Number(age),
       address: address.trim(),
       monthlyFee: Number(monthlyFee),
       startDate,
@@ -178,9 +172,7 @@ export function AddEditMemberPage({
         await updateMember(
           memberToEdit.memberId,
           payload,
-          adminUid,
-          memberToEdit.hasIdCard,
-          memberToEdit.idCardThumb
+          adminUid
         );
         onNotify('success', 'Member Updated', `${payload.fullName}'s details have been updated.`);
         onSaved(memberToEdit.memberId);
@@ -201,7 +193,7 @@ export function AddEditMemberPage({
           <button
             type="button"
             onClick={onCancel}
-            className="p-2 rounded-lg bg-[#131519] hover:bg-[#1B1E24] border border-white/10 text-gray-300 cursor-pointer"
+            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-white/10 text-slate-300 cursor-pointer"
             aria-label="Go back"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -210,7 +202,7 @@ export function AddEditMemberPage({
             <h2 className="text-2xl font-bold text-white font-display tracking-tight">
               {mode === 'add' ? 'Add New Member' : `Edit Member · ${memberToEdit?.fullName}`}
             </h2>
-            <p className="text-sm text-gray-400">
+            <p className="text-sm text-slate-400">
               {mode === 'add'
                 ? 'Register a new gym member with fee, renewal schedule, and ID card.'
                 : 'Update member information, membership dates, fees, or ID card image.'}
@@ -221,7 +213,7 @@ export function AddEditMemberPage({
 
       <form
         onSubmit={handleSubmit}
-        className="bg-[#131519] border border-white/10 rounded-xl p-6 space-y-6"
+        className="bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-6"
       >
         {formError && (
           <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-300">
@@ -232,7 +224,7 @@ export function AddEditMemberPage({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* Member ID */}
           <div>
-            <label htmlFor="memberId" className="block text-xs font-medium text-gray-300 mb-1.5">
+            <label htmlFor="memberId" className="block text-xs font-medium text-slate-300 mb-1.5">
               Unique Member ID *
             </label>
             <input
@@ -243,13 +235,13 @@ export function AddEditMemberPage({
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
               placeholder="e.g. GYM-1007"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500 disabled:opacity-60"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 disabled:opacity-60"
             />
           </div>
 
           {/* Full Name */}
           <div>
-            <label htmlFor="fullName" className="block text-xs font-medium text-gray-300 mb-1.5">
+            <label htmlFor="fullName" className="block text-xs font-medium text-slate-300 mb-1.5">
               Full Name *
             </label>
             <input
@@ -259,13 +251,13 @@ export function AddEditMemberPage({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Ahmed Hassan"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           {/* Phone / WhatsApp */}
           <div>
-            <label htmlFor="phone" className="block text-xs font-medium text-gray-300 mb-1.5">
+            <label htmlFor="phone" className="block text-xs font-medium text-slate-300 mb-1.5">
               Mobile / WhatsApp Number *
             </label>
             <input
@@ -275,79 +267,14 @@ export function AddEditMemberPage({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0300-1234567"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500"
-            />
-          </div>
-
-          {/* Email */}
-          <div>
-            <label htmlFor="email" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Email Address
-            </label>
-            <input
-              id="email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="member@example.pk"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500"
-            />
-          </div>
-
-          {/* Gender */}
-          <div>
-            <label htmlFor="gender" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Gender *
-            </label>
-            <select
-              id="gender"
-              value={gender}
-              onChange={(e) => setGender(e.target.value as Gender)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
-            >
-              <option value="Male">Male</option>
-              <option value="Female">Female</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-
-          {/* Age */}
-          <div>
-            <label htmlFor="age" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Age *
-            </label>
-            <input
-              id="age"
-              type="number"
-              required
-              min={10}
-              max={110}
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
-            />
-          </div>
-
-          {/* Address */}
-          <div className="md:col-span-2">
-            <label htmlFor="address" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Address *
-            </label>
-            <input
-              id="address"
-              type="text"
-              required
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="House / Street / Sector / City"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-gray-500 focus:outline-none focus:border-orange-500"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           {/* Monthly Fee */}
           <div>
-            <label htmlFor="monthlyFee" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Monthly Membership Fee (PKR) *
+            <label htmlFor="monthlyFee" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Monthly Membership Fee (RPM) *
             </label>
             <input
               id="monthlyFee"
@@ -357,54 +284,7 @@ export function AddEditMemberPage({
               max={500000}
               value={monthlyFee}
               onChange={(e) => setMonthlyFee(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
-            />
-          </div>
-
-          {/* Membership Status */}
-          <div>
-            <label htmlFor="status" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Membership Status *
-            </label>
-            <select
-              id="status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as MembershipStatus)}
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
-            >
-              <option value="Active">Active</option>
-              <option value="Expired">Expired</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
-
-          {/* Start Date */}
-          <div>
-            <label htmlFor="startDate" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Membership Start Date *
-            </label>
-            <input
-              id="startDate"
-              type="date"
-              required
-              value={startDate}
-              onChange={(e) => handleStartDateChange(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
-            />
-          </div>
-
-          {/* Renewal Date */}
-          <div>
-            <label htmlFor="renewalDate" className="block text-xs font-medium text-gray-300 mb-1.5">
-              Membership Renewal Date *
-            </label>
-            <input
-              id="renewalDate"
-              type="date"
-              required
-              value={renewalDate}
-              onChange={(e) => handleRenewalDateChange(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-orange-500"
+              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
             />
           </div>
         </div>
@@ -414,7 +294,7 @@ export function AddEditMemberPage({
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-white">Member ID Card Image</p>
-              <p className="text-xs text-gray-400">
+              <p className="text-xs text-slate-400">
                 Upload CNIC, gym pass, or member photo ID. Automatically compressed for fast cloud storage.
               </p>
             </div>
@@ -431,7 +311,7 @@ export function AddEditMemberPage({
           </div>
 
           {previewUrl ? (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl bg-[#0B0C0E] border border-white/10">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl bg-[#090F1D] border border-white/10">
               <img
                 src={previewUrl}
                 alt="Member ID Card Preview"
@@ -439,7 +319,7 @@ export function AddEditMemberPage({
               />
               <div className="space-y-2">
                 <p className="text-xs text-emerald-400 font-medium">ID card image ready</p>
-                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-gray-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg cursor-pointer transition-colors">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Replace Image</span>
                   <input
@@ -452,19 +332,19 @@ export function AddEditMemberPage({
               </div>
             </div>
           ) : (
-            <label className="flex flex-col items-center justify-center gap-2 p-8 rounded-xl border border-dashed border-white/20 bg-[#0B0C0E] hover:border-orange-500/60 transition-colors cursor-pointer">
+            <label className="flex flex-col items-center justify-center gap-2 p-8 rounded-xl border border-dashed border-white/20 bg-[#090F1D] hover:border-cyan-500/60 transition-colors cursor-pointer">
               {imageProcessing ? (
                 <>
-                  <Loader2 className="w-7 h-7 text-orange-400 animate-spin" />
-                  <span className="text-xs text-gray-400">Compressing ID card image...</span>
+                  <Loader2 className="w-7 h-7 text-cyan-400 animate-spin" />
+                  <span className="text-xs text-slate-400">Compressing ID card image...</span>
                 </>
               ) : (
                 <>
-                  <ImagePlus className="w-7 h-7 text-gray-400" />
-                  <span className="text-sm font-medium text-gray-200">
+                  <ImagePlus className="w-7 h-7 text-slate-400" />
+                  <span className="text-sm font-medium text-slate-200">
                     Click to upload Member ID Card Image
                   </span>
-                  <span className="text-xs text-gray-500">JPG, PNG, or WebP</span>
+                  <span className="text-xs text-slate-400">JPG, PNG, or WebP</span>
                 </>
               )}
               <input
@@ -483,14 +363,14 @@ export function AddEditMemberPage({
             type="button"
             disabled={saving}
             onClick={onCancel}
-            className="px-4 py-2.5 text-sm font-medium text-gray-300 bg-[#1B1E24] hover:bg-[#242832] border border-white/10 rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2.5 text-sm font-medium text-slate-300 bg-[#1E293B] hover:bg-[#242832] border border-white/10 rounded-lg transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={saving || imageProcessing}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-orange-500 hover:bg-orange-600 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-cyan-500 hover:bg-cyan-600 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{mode === 'add' ? 'Save Member' : 'Update Member'}</span>

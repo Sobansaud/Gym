@@ -1,6 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
-import { cleanUserErrorMessage } from '../lib/firebase';
+import { cleanUserErrorMessage } from '../services/gymService';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -40,19 +40,19 @@ export class ErrorBoundary extends React.Component<
       }
 
       return (
-        <div className="min-h-screen bg-[#0B0C0E] text-gray-100 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-[#131519] border border-white/10 rounded-xl p-6 space-y-4">
+        <div className="min-h-screen bg-[#090F1D] text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-4">
             <div className="flex items-center gap-3 text-red-400">
               <AlertTriangle className="w-6 h-6 shrink-0" />
               <h2 className="text-lg font-semibold font-display">Something went wrong</h2>
             </div>
-            <p className="text-sm text-gray-300 leading-relaxed break-words">
+            <p className="text-sm text-slate-300 leading-relaxed break-words">
               {friendlyMessage || 'Please reload the page and try again.'}
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-cyan-500 hover:bg-cyan-600 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               Reload Application

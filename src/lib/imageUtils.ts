@@ -171,7 +171,7 @@ export function createDemoIdCardImages(params: {
   ctx.fillRect(34, 286, 492, 20);
   ctx.fillStyle = '#9CA3AF';
   ctx.font = '10px monospace';
-  ctx.fillText(`VERIFIED PASS  |  ${params.memberId}  |  PKR MEMBERSHIP`, 46, 300);
+  ctx.fillText(`VERIFIED PASS  |  ${params.memberId}  |  RPM MEMBERSHIP`, 46, 300);
 
   const imageDataUrl = canvas.toDataURL('image/jpeg', 0.72);
 

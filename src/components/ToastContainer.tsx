@@ -23,7 +23,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
           ) : toast.type === 'warning' ? (
             <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0" />
           ) : (
-            <Info className="w-5 h-5 text-orange-400 shrink-0" />
+            <Info className="w-5 h-5 text-cyan-400 shrink-0" />
           );
 
         const borderClass =
@@ -33,7 +33,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
               ? 'border-red-500/30'
               : toast.type === 'warning'
                 ? 'border-amber-500/30'
-                : 'border-orange-500/30';
+                : 'border-cyan-500/30';
 
         return (
           <div
@@ -42,15 +42,15 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
           >
             {icon}
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-gray-100">{toast.title}</p>
+              <p className="text-sm font-medium text-slate-100">{toast.title}</p>
               {toast.message && (
-                <p className="text-xs text-gray-400 mt-0.5 leading-relaxed">{toast.message}</p>
+                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">{toast.message}</p>
               )}
             </div>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="text-gray-500 hover:text-gray-200 p-1 rounded-md transition-colors cursor-pointer"
+              className="text-slate-400 hover:text-slate-200 p-1 rounded-md transition-colors cursor-pointer"
               aria-label="Dismiss notification"
             >
               <X className="w-4 h-4" />

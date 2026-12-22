@@ -13,6 +13,7 @@
     font-family: var(--font-sans);
     color-scheme: dark;
     overflow-x: hidden;
+    background-color: #0f1115;
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -25,14 +26,23 @@
   }
 }
 
-/* Custom subtle scrollbars for dark charcoal surfaces */
+.gym-backdrop {
+  background-color: #0f1115;
+}
+
+.gym-card {
+  background-color: #161920;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Custom subtle scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0c0e;
+  background: #0f1115;
 }
 
 ::-webkit-scrollbar-thumb {
