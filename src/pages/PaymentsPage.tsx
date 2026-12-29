@@ -510,7 +510,7 @@ export function PaymentsPage({
         {/* Top-Right Corner Date (Admin only) + Total Cash Pill */}
         <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
           {role === 'admin' && (
-            <div className="flex items-center gap-2 bg-[#161920] border border-white/10 rounded-xl px-3.5 py-2.5">
+            <div className="flex items-center gap-2 bg-[#0B1224] border border-blue-400/15 rounded-xl px-3.5 py-2.5">
               <CalendarDays className="w-4 h-4 text-zinc-300" />
               <input
                 type="date"
@@ -522,7 +522,7 @@ export function PaymentsPage({
             </div>
           )}
 
-          <div className="rounded-xl px-5 py-2.5 border bg-[#161920] border-white/15 flex items-center gap-3">
+          <div className="rounded-xl px-5 py-2.5 border bg-[#0B1224] border-white/15 flex items-center gap-3">
             <Wallet className="w-5 h-5 text-zinc-300" />
             <div>
               <p className="text-[11px] uppercase tracking-wider text-zinc-300 font-medium">
@@ -537,7 +537,7 @@ export function PaymentsPage({
       </div>
 
       {/* 6 Tabs (A - F) */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -553,8 +553,8 @@ export function PaymentsPage({
               }}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -589,8 +589,8 @@ export function PaymentsPage({
                 }}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-zinc-100 border-zinc-100 text-zinc-950'
-                    : 'bg-[#161920] border-white/10 text-zinc-400 hover:text-white'
+                    ? 'bg-blue-600 border-blue-400/50 text-white shadow-sm shadow-blue-600/25'
+                    : 'bg-[#0B1224] border-blue-400/15 text-zinc-400 hover:text-white'
                 }`}
               >
                 <Icon className="w-4 h-4" />
@@ -637,7 +637,7 @@ export function PaymentsPage({
                 id="pay-member"
                 value={selectedMemberId}
                 onChange={(e) => handleMemberSelectChange(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
               >
                 {members.length === 0 ? (
                   <option value="">No members available</option>
@@ -662,7 +662,7 @@ export function PaymentsPage({
                 required
                 value={memberAmount}
                 onChange={(e) => setMemberAmount(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -676,7 +676,7 @@ export function PaymentsPage({
                 value={memberNote}
                 onChange={(e) => setMemberNote(e.target.value)}
                 placeholder="e.g. Monthly fee"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -684,7 +684,7 @@ export function PaymentsPage({
               <button
                 type="submit"
                 disabled={savingMemberPay || members.length === 0}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingMemberPay ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -736,7 +736,7 @@ export function PaymentsPage({
                 value={walkInName}
                 onChange={(e) => setWalkInName(e.target.value)}
                 placeholder="e.g. Hamza Tariq"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -751,7 +751,7 @@ export function PaymentsPage({
                 value={walkInPhone}
                 onChange={(e) => setWalkInPhone(e.target.value)}
                 placeholder="0300-1234567"
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -759,7 +759,7 @@ export function PaymentsPage({
               <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                 Walk-in Fee
               </label>
-              <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#0B0C0E] border border-white/10 rounded-xl text-emerald-400">
+              <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#060B18] border border-blue-400/15 rounded-xl text-emerald-400">
                 {formatPKR(WALKIN_FEE)}
               </div>
             </div>
@@ -768,7 +768,7 @@ export function PaymentsPage({
               <button
                 type="submit"
                 disabled={savingWalkIn}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingWalkIn ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -825,7 +825,7 @@ export function PaymentsPage({
                       ? 'e.g. Energy Drink'
                       : 'e.g. Whey Protein Scoop'
                 }
-                className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -840,7 +840,7 @@ export function PaymentsPage({
                 required
                 value={bevQty}
                 onChange={(e) => setBevQty(e.target.value)}
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
               />
             </div>
 
@@ -850,7 +850,7 @@ export function PaymentsPage({
                   <label className="block text-xs font-medium text-zinc-300 mb-1.5">
                     Water Price
                   </label>
-                  <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#0B0C0E] border border-white/10 rounded-xl text-emerald-400">
+                  <div className="w-full px-3.5 py-2.5 text-sm font-mono font-bold bg-[#060B18] border border-blue-400/15 rounded-xl text-emerald-400">
                     {formatPKR(WATER_PRICE)} · Total: {formatPKR(computedBeverageTotal)}
                   </div>
                 </>
@@ -865,7 +865,7 @@ export function PaymentsPage({
                     id="drink-price"
                     value={drinkUnitPrice}
                     onChange={(e) => setDrinkUnitPrice(Number(e.target.value))}
-                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
                   >
                     {DRINK_PRICES.map((p) => (
                       <option key={p} value={p}>
@@ -888,7 +888,7 @@ export function PaymentsPage({
                     required
                     value={proteinAmount}
                     onChange={(e) => setProteinAmount(e.target.value)}
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
                   />
                 </>
               )}
@@ -898,7 +898,7 @@ export function PaymentsPage({
               <button
                 type="submit"
                 disabled={savingBev}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 {savingBev ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

@@ -178,19 +178,19 @@ export function AttendanceHubPage({
 
       {/* Summary Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
+        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
           <p className="text-xs text-slate-400">Present · {formatDisplayDate(selectedDate)}</p>
           <p className="text-2xl font-bold text-emerald-400 font-mono tabular-nums sm:mt-1">
             {summary.present}
           </p>
         </div>
-        <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
+        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
           <p className="text-xs text-slate-400">Absent · {formatDisplayDate(selectedDate)}</p>
           <p className="text-2xl font-bold text-red-400 font-mono tabular-nums sm:mt-1">
             {summary.absent}
           </p>
         </div>
-        <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex sm:block items-center justify-between">
+        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
           <p className="text-xs text-slate-400">Unmarked</p>
           <p className="text-2xl font-bold text-slate-300 font-mono tabular-nums sm:mt-1">
             {summary.unmarked}
@@ -199,7 +199,7 @@ export function AttendanceHubPage({
       </div>
 
       {/* Filters */}
-      <div className="bg-[#12141A] border border-white/10 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
@@ -207,7 +207,7 @@ export function AttendanceHubPage({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search member by name, ID, or phone..."
-            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#090E17] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#090E17] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
           />
         </div>
 
@@ -230,7 +230,7 @@ export function AttendanceHubPage({
       </div>
 
       {/* Roll Call List */}
-      <div className="bg-[#12141A] border border-white/10 rounded-xl overflow-hidden">
+      <div className="bg-[#12141A] border border-blue-400/15 rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-8 flex items-center justify-center">
             <Loader2 className="w-6 h-6 text-cyan-400 animate-spin" />
@@ -275,7 +275,7 @@ export function AttendanceHubPage({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         status === 'Present'
                           ? 'bg-emerald-600 text-white'
-                          : 'bg-[#1B1E26] text-slate-300 hover:bg-emerald-600/20 hover:text-emerald-300 border border-white/10'
+                          : 'bg-[#1B1E26] text-slate-300 hover:bg-emerald-600/20 hover:text-emerald-300 border border-blue-400/15'
                       }`}
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -288,7 +288,7 @@ export function AttendanceHubPage({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                         status === 'Absent'
                           ? 'bg-red-600 text-white'
-                          : 'bg-[#1B1E26] text-slate-300 hover:bg-red-600/20 hover:text-red-300 border border-white/10'
+                          : 'bg-[#1B1E26] text-slate-300 hover:bg-red-600/20 hover:text-red-300 border border-blue-400/15'
                       }`}
                     >
                       <X className="w-3.5 h-3.5" />
@@ -299,7 +299,7 @@ export function AttendanceHubPage({
                       <button
                         type="button"
                         onClick={() => handleClear(member)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 bg-[#090E17] border border-white/10 cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-slate-200 bg-[#090E17] border border-blue-400/15 cursor-pointer"
                         title="Clear attendance mark"
                       >
                         <Eraser className="w-3.5 h-3.5" />

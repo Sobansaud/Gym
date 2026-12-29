@@ -16,9 +16,14 @@ import {
   formatPKR,
   getDaysUntil,
   getTodayStr,
+  isWhatsAppOnCooldown,
 } from '../lib/dateUtils';
 import { subscribeAllMemberPayments } from '../services/gymService';
 import { Member, MemberPayment, PaymentDateTab } from '../types/gym';
+import {
+  ReminderContext,
+  WhatsAppReminderModal,
+} from '../components/WhatsAppReminderModal';
 
 interface PaymentDatePageProps {
   activeTab: PaymentDateTab;
@@ -26,37 +31,6 @@ interface PaymentDatePageProps {
   members: Member[];
   onGoToPayments: () => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
-}
-
-function formatWhatsAppPhone(rawPhone: string): string {
-  const digits = rawPhone.replace(/\D/g, '');
-  if (digits.startsWith('00')) return digits.slice(2);
-  if (digits.startsWith('0') && digits.length === 11) {
-    return `92${digits.slice(1)}`;
-  }
-  return digits;
-}
-
-function buildWhatsAppUrl(
-  member: Member,
-  kind: 'tomorrow' | 'today' | 'past-due' | 'unpaid'
-): string {
-  const phone = formatWhatsAppPhone(member.phone);
-  const feeText = formatPKR(member.monthlyFee);
-  const dateText = formatDisplayDate(member.renewalDate);
-
-  let message = '';
-  if (kind === 'tomorrow') {
-    message = `Hello ${member.fullName}, this is a reminder from Tough Gym Fitness: Tomorrow (${dateText}) is the last date for your gym membership renewal. Please pay your monthly fee (${feeText}) on time, otherwise your membership will expire tomorrow. Thank you!`;
-  } else if (kind === 'today') {
-    message = `Hello ${member.fullName}, this is a reminder from Tough Gym Fitness: Today (${dateText}) is the last date for your gym membership renewal. Please pay your monthly fee (${feeText}) today to keep your membership active. Thank you!`;
-  } else if (kind === 'past-due') {
-    message = `Hello ${member.fullName}, this is a message from Tough Gym Fitness: Your gym membership fee (${feeText}) has been due/expired since ${dateText}. Please pay your monthly fee as soon as possible. Thank you!`;
-  } else {
-    message = `Hello ${member.fullName}, this is a reminder from Tough Gym Fitness: Your monthly gym membership fee (${feeText}) is currently unpaid (Renewal Date: ${dateText}). Please pay your fee at your earliest convenience. Thank you!`;
-  }
-
-  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
 }
 
 export function PaymentDatePage({
@@ -73,6 +47,8 @@ export function PaymentDatePage({
   const [allPayments, setAllPayments] = useState<MemberPayment[]>([]);
   const [loadingPayments, setLoadingPayments] = useState<boolean>(true);
   const [search, setSearch] = useState<string>('');
+  const [waTarget, setWaTarget] = useState<Member | null>(null);
+  const [, setWaTick] = useState(0);
 
   useEffect(() => {
     setLoadingPayments(true);
@@ -89,7 +65,6 @@ export function PaymentDatePage({
     return () => unsub();
   }, [onNotify]);
 
-  // Map latest payment per member (and whether they paid in current month or have renewalDate > todayStr)
   const latestPaymentByMember = useMemo(() => {
     const map = new Map<string, MemberPayment>();
     allPayments.forEach((p) => {
@@ -196,7 +171,7 @@ export function PaymentDatePage({
     return 'Unpaid';
   };
 
-  const whatsappKind: 'tomorrow' | 'today' | 'past-due' | 'unpaid' =
+  const whatsappKind: ReminderContext =
     activeTab === 'tomorrow'
       ? 'tomorrow'
       : activeTab === 'today'
@@ -211,17 +186,17 @@ export function PaymentDatePage({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl font-bold text-white font-display tracking-tight">
-            Payment Date &amp; WhatsApp Reminders
+            Membership Date &amp; WhatsApp Reminders
           </h2>
           <p className="text-sm text-zinc-400 mt-0.5">
-            Track Tomorrow, Today, Past Due, Paid, and Unpaid members with one-click Tough Gym Fitness WhatsApp reminders.
+            Track Tomorrow, Today, Past Due, Paid, and Unpaid members with multi-language WhatsApp reminders.
           </p>
         </div>
 
         <button
           type="button"
           onClick={onGoToPayments}
-          className="inline-flex items-center gap-2 px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold rounded-lg transition-colors cursor-pointer self-start sm:self-auto"
+          className="inline-flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-md shadow-blue-600/20 text-xs font-semibold rounded-lg transition-colors cursor-pointer self-start sm:self-auto"
         >
           <Wallet className="w-4 h-4" />
           <span>Record Payment</span>
@@ -229,7 +204,7 @@ export function PaymentDatePage({
       </div>
 
       {/* 5 Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -240,8 +215,8 @@ export function PaymentDatePage({
               onClick={() => onTabChange(tab.id)}
               className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -266,7 +241,7 @@ export function PaymentDatePage({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search member by name, ID, or phone..."
-          className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+          className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
         />
       </div>
 
@@ -290,7 +265,7 @@ export function PaymentDatePage({
             {activeList.map((member) => {
               const latestPay = latestPaymentByMember.get(member.memberId);
               const badge = getBadgeLabel(member);
-              const waUrl = buildWhatsAppUrl(member, whatsappKind);
+              const onCooldown = isWhatsAppOnCooldown(member.memberId);
 
               return (
                 <div
@@ -341,15 +316,18 @@ export function PaymentDatePage({
 
                   <div className="flex items-center gap-2 shrink-0">
                     {activeTab !== 'already-paid' && (
-                      <a
-                        href={waUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg transition-colors whitespace-nowrap"
+                      <button
+                        type="button"
+                        disabled={onCooldown}
+                        onClick={() => setWaTarget(member)}
+                        title={onCooldown ? 'Already sent within last 24 hours' : 'Send WhatsApp reminder'}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-zinc-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>WhatsApp ({member.phone})</span>
-                      </a>
+                        <span>
+                          {onCooldown ? `Sent (24h) · ${member.phone}` : `WhatsApp (${member.phone})`}
+                        </span>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -358,6 +336,13 @@ export function PaymentDatePage({
           </div>
         )}
       </div>
+
+      <WhatsAppReminderModal
+        member={waTarget}
+        context={whatsappKind}
+        onClose={() => setWaTarget(null)}
+        onSent={() => setWaTick((t) => t + 1)}
+      />
     </div>
   );
 }

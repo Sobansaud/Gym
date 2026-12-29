@@ -1,6 +1,8 @@
 import {
   AttendanceRecord,
   AttendanceStatus,
+  ExpenseInput,
+  ExpenseRecord,
   FIELD_LIMITS,
   BeverageSale,
   BeverageSaleInput,
@@ -48,8 +50,11 @@ export function cleanUserErrorMessage(message: string): string {
   return message.replace(/\s*\(PostgreSQL[^)]*\)/gi, '').trim();
 }
 
+const API_BASE = ((import.meta as unknown as { env?: { VITE_API_URL?: string } }).env?.VITE_API_URL || '').replace(/\/+$/, '');
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const targetUrl = url.startsWith('http') ? url : `${API_BASE}${url}`;
+  const res = await fetch(targetUrl, {
     ...init,
     headers: {
       'Content-Type': 'application/json',
@@ -97,7 +102,7 @@ export function validateMemberInput(input: MemberFormInput): string | null {
     input.monthlyFee < FIELD_LIMITS.monthlyFeeMin ||
     input.monthlyFee > FIELD_LIMITS.monthlyFeeMax
   ) {
-    return `Monthly fee must be between 0 and ${FIELD_LIMITS.monthlyFeeMax.toLocaleString()} RPM.`;
+    return `Monthly fee must be between 0 and ${FIELD_LIMITS.monthlyFeeMax.toLocaleString()} RM.`;
   }
   if (!REGEX_PATTERNS.date.test(input.startDate)) {
     return 'Please select a valid Membership Start Date.';
@@ -565,6 +570,38 @@ export interface GrandTotalPayload {
   walkIns: WalkInCustomer[];
   beverageSales: BeverageSale[];
   staffPayments: StaffPayment[];
+  expenses: ExpenseRecord[];
+}
+
+export async function fetchStaffPaymentsByDate(
+  dateStr: string
+): Promise<StaffPayment[]> {
+  return apiJson<StaffPayment[]>(
+    `/api/staff-payments?date=${encodeURIComponent(dateStr)}`
+  );
+}
+
+export async function createExpense(input: ExpenseInput): Promise<ExpenseRecord> {
+  return apiJson<ExpenseRecord>('/api/expenses', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateExpense(
+  id: number,
+  input: ExpenseInput
+): Promise<ExpenseRecord> {
+  return apiJson<ExpenseRecord>(`/api/expenses/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteExpense(id: number): Promise<void> {
+  await apiJson<{ deleted: boolean }>(`/api/expenses/${id}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function createStaffPayment(

@@ -112,7 +112,7 @@ export function RenewalsPage({
         </h2>
         <p className="text-sm text-slate-400 mt-0.5">
           Track expiring memberships within {expiringSoonDays} days, renew expired plans, and update
-          monthly RPM fees without altering attendance history.
+          monthly RM fees without altering attendance history.
         </p>
       </div>
 
@@ -130,7 +130,7 @@ export function RenewalsPage({
             {categorized.expired.length}
           </p>
         </div>
-        <div className="bg-[#0F172A] border border-white/10 rounded-xl p-4">
+        <div className="bg-[#0F172A] border border-blue-400/15 rounded-xl p-4">
           <p className="text-xs text-slate-400">Active Beyond {expiringSoonDays} Days</p>
           <p className="text-2xl font-bold text-emerald-400 font-mono tabular-nums mt-1">
             {categorized.activeOk.length}
@@ -155,7 +155,7 @@ export function RenewalsPage({
             className={`px-3.5 py-2 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap ${
               filterTab === tab.id
                 ? 'bg-cyan-500 text-white'
-                : 'bg-[#0F172A] text-slate-400 hover:text-slate-100 border border-white/10'
+                : 'bg-[#0F172A] text-slate-400 hover:text-slate-100 border border-blue-400/15'
             }`}
           >
             {tab.label}
@@ -165,7 +165,7 @@ export function RenewalsPage({
 
       {/* Renewal List */}
       {displayedMembers.length === 0 ? (
-        <div className="bg-[#0F172A] border border-white/10 rounded-xl p-12 text-center space-y-2">
+        <div className="bg-[#0F172A] border border-blue-400/15 rounded-xl p-12 text-center space-y-2">
           <RefreshCw className="w-8 h-8 text-gray-600 mx-auto" />
           <p className="text-sm text-slate-400">No memberships found in this renewal category.</p>
         </div>
@@ -181,7 +181,7 @@ export function RenewalsPage({
                 ? 'border-red-500/35 bg-red-500/[0.03]'
                 : expSoon
                   ? 'border-amber-500/40 bg-amber-500/[0.04]'
-                  : 'border-white/10 bg-[#0F172A]';
+                  : 'border-blue-400/15 bg-[#0F172A]';
 
             return (
               <div
@@ -251,7 +251,7 @@ export function RenewalsPage({
         >
           <form
             onSubmit={handleConfirmRenewal}
-            className="w-full max-w-md bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-5 shadow-2xl"
+            className="w-full max-w-md bg-[#0F172A] border border-blue-400/15 rounded-xl p-6 space-y-5 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -280,7 +280,7 @@ export function RenewalsPage({
                       key={m}
                       type="button"
                       onClick={() => applyPresetMonths(m)}
-                      className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg cursor-pointer"
+                      className="px-3 py-1.5 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-blue-400/15 rounded-lg cursor-pointer"
                     >
                       +{m} {m === 1 ? 'Month' : 'Months'}
                     </button>
@@ -298,13 +298,13 @@ export function RenewalsPage({
                   required
                   value={newRenewalDate}
                   onChange={(e) => setNewRenewalDate(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
               <div>
                 <label htmlFor="renew-fee" className="block text-xs font-medium text-slate-300 mb-1.5">
-                  Monthly Fee (RPM) *
+                  Monthly Fee (RM) *
                 </label>
                 <input
                   id="renew-fee"
@@ -314,7 +314,7 @@ export function RenewalsPage({
                   max={500000}
                   value={newMonthlyFee}
                   onChange={(e) => setNewMonthlyFee(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-cyan-500"
                 />
               </div>
 
@@ -326,7 +326,7 @@ export function RenewalsPage({
                   id="renew-method"
                   value={paymentMethod}
                   onChange={(e) => setPaymentMethod(e.target.value as WalkInPaymentMethod)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-cyan-500"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-cyan-500"
                 >
                   <option value="Cash">Cash</option>
                   <option value="Scan">Scan</option>
@@ -347,7 +347,7 @@ export function RenewalsPage({
                 type="button"
                 disabled={saving}
                 onClick={() => setEditingMember(null)}
-                className="px-4 py-2 text-sm font-medium text-slate-300 bg-[#1E293B] border border-white/10 rounded-lg cursor-pointer"
+                className="px-4 py-2 text-sm font-medium text-slate-300 bg-[#1E293B] border border-blue-400/15 rounded-lg cursor-pointer"
               >
                 Cancel
               </button>

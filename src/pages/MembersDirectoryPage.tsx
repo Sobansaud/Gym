@@ -6,6 +6,7 @@ import {
   CreditCard,
   Eye,
   Loader2,
+  MessageCircle,
   PauseCircle,
   Phone,
   RefreshCw,
@@ -20,9 +21,11 @@ import {
   getDaysUntil,
   getTodayStr,
   isExpiringSoon,
+  isWhatsAppOnCooldown,
 } from '../lib/dateUtils';
 import { Member, MembersDirectoryTab } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
+import { WhatsAppReminderModal } from '../components/WhatsAppReminderModal';
 
 interface MembersDirectoryPageProps {
   activeTab: MembersDirectoryTab;
@@ -48,6 +51,8 @@ export function MembersDirectoryPage({
   const todayStr = getTodayStr();
   const [search, setSearch] = useState('');
   const [inactiveSearch, setInactiveSearch] = useState('');
+  const [waTarget, setWaTarget] = useState<Member | null>(null);
+  const [, setWaTick] = useState(0);
 
   // Expired tab: Daily vs Month Wise
   const [expiredViewMode, setExpiredViewMode] = useState<'daily' | 'monthly'>('daily');
@@ -164,14 +169,14 @@ export function MembersDirectoryPage({
       </div>
 
       {/* 3 Tabs: Total Members -> Inactive Members -> Expired Members */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         <button
           type="button"
           onClick={() => onTabChange('total-members')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'total-members'
-              ? 'bg-zinc-100 text-zinc-950'
-              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+              ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
           <Users className="w-4 h-4" />
@@ -186,8 +191,8 @@ export function MembersDirectoryPage({
           onClick={() => onTabChange('inactive-members')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'inactive-members'
-              ? 'bg-zinc-100 text-zinc-950'
-              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+              ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
           <PauseCircle className="w-4 h-4" />
@@ -202,8 +207,8 @@ export function MembersDirectoryPage({
           onClick={() => onTabChange('expired-members')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'expired-members'
-              ? 'bg-zinc-100 text-zinc-950'
-              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+              ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
           <AlertTriangle className="w-4 h-4" />
@@ -224,7 +229,7 @@ export function MembersDirectoryPage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search active members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -263,7 +268,7 @@ export function MembersDirectoryPage({
                               className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
                             />
                           ) : (
-                            <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-zinc-500 shrink-0">
+                            <div className="w-12 h-12 rounded-xl bg-white/5 border border-blue-400/15 flex items-center justify-center text-zinc-500 shrink-0">
                               <CreditCard className="w-5 h-5" />
                             </div>
                           )}
@@ -307,7 +312,7 @@ export function MembersDirectoryPage({
                       <button
                         type="button"
                         onClick={() => onViewProfile(member.memberId)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#111B33] hover:bg-[#192748] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
                       >
                         <Eye className="w-3.5 h-3.5" />
                         <span>View</span>
@@ -339,7 +344,7 @@ export function MembersDirectoryPage({
               value={inactiveSearch}
               onChange={(e) => setInactiveSearch(e.target.value)}
               placeholder="Search inactive members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -394,6 +399,21 @@ export function MembersDirectoryPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {(() => {
+                          const onCooldown = isWhatsAppOnCooldown(member.memberId);
+                          return (
+                            <button
+                              type="button"
+                              disabled={onCooldown}
+                              onClick={() => setWaTarget(member)}
+                              title={onCooldown ? 'Already sent within last 24 hours' : 'Send WhatsApp reminder'}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>{onCooldown ? 'Sent (24h)' : 'WhatsApp'}</span>
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={onGoToPayments}
@@ -405,7 +425,7 @@ export function MembersDirectoryPage({
                         <button
                           type="button"
                           onClick={() => onViewProfile(member.memberId)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#111B33] hover:bg-[#192748] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View</span>
@@ -425,13 +445,13 @@ export function MembersDirectoryPage({
         <div className="space-y-4">
           <div className="gym-card rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex rounded-xl bg-[#0B0C0E] p-1 border border-white/10">
+              <div className="inline-flex rounded-xl bg-[#060B18] p-1 border border-blue-400/15">
                 <button
                   type="button"
                   onClick={() => setExpiredViewMode('daily')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     expiredViewMode === 'daily'
-                      ? 'bg-zinc-100 text-zinc-950'
+                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -443,7 +463,7 @@ export function MembersDirectoryPage({
                   onClick={() => setExpiredViewMode('monthly')}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                     expiredViewMode === 'monthly'
-                      ? 'bg-zinc-100 text-zinc-950'
+                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
                       : 'text-zinc-400 hover:text-white'
                   }`}
                 >
@@ -462,7 +482,7 @@ export function MembersDirectoryPage({
                     type="date"
                     value={selectedDay}
                     onChange={(e) => setSelectedDay(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
                   />
                 </div>
               ) : (
@@ -475,7 +495,7 @@ export function MembersDirectoryPage({
                     type="month"
                     value={selectedMonth}
                     onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
                   />
                 </div>
               )}
@@ -489,7 +509,7 @@ export function MembersDirectoryPage({
                   value={expiredSearch}
                   onChange={(e) => setExpiredSearch(e.target.value)}
                   placeholder="Search expired..."
-                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
                 />
               </div>
               <div className="text-xs font-mono text-zinc-200 bg-white/5 border border-white/15 px-3 py-1.5 rounded-lg">
@@ -547,6 +567,21 @@ export function MembersDirectoryPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {(() => {
+                          const onCooldown = isWhatsAppOnCooldown(member.memberId);
+                          return (
+                            <button
+                              type="button"
+                              disabled={onCooldown}
+                              onClick={() => setWaTarget(member)}
+                              title={onCooldown ? 'Already sent within last 24 hours' : 'Send WhatsApp reminder'}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-zinc-950 bg-emerald-400 hover:bg-emerald-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>{onCooldown ? 'Sent (24h)' : 'WhatsApp'}</span>
+                            </button>
+                          );
+                        })()}
                         <button
                           type="button"
                           onClick={onGoToPayments}
@@ -558,7 +593,7 @@ export function MembersDirectoryPage({
                         <button
                           type="button"
                           onClick={() => onViewProfile(member.memberId)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-zinc-200 bg-[#111B33] hover:bg-[#192748] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View</span>
@@ -572,6 +607,13 @@ export function MembersDirectoryPage({
           </div>
         </div>
       )}
+
+      <WhatsAppReminderModal
+        member={waTarget}
+        context="past-due"
+        onClose={() => setWaTarget(null)}
+        onSent={() => setWaTick((t) => t + 1)}
+      />
     </div>
   );
 }

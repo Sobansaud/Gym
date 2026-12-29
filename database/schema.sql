@@ -6,6 +6,8 @@ CREATE TABLE IF NOT EXISTS members (
   phone VARCHAR(24) NOT NULL,
   address VARCHAR(250) NOT NULL,
   monthly_fee INTEGER NOT NULL DEFAULT 4500 CHECK (monthly_fee >= 0 AND monthly_fee <= 500000),
+  registration_fee INTEGER NOT NULL DEFAULT 0 CHECK (registration_fee >= 0),
+  discount_percent INTEGER NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
   start_date DATE NOT NULL,
   renewal_date DATE NOT NULL,
   status VARCHAR(16) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Expired', 'Inactive')),
@@ -93,3 +95,13 @@ CREATE TABLE IF NOT EXISTS staff_payments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_staff_payments_date ON staff_payments(payment_date);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id SERIAL PRIMARY KEY,
+  description VARCHAR(200) NOT NULL,
+  amount INTEGER NOT NULL CHECK (amount >= 0),
+  expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);

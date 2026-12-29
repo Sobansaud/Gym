@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
-  Dumbbell,
   Lock,
   Menu,
   ShieldCheck,
@@ -205,7 +204,7 @@ function GymManagementShell({
   };
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex">
+    <div className="min-h-screen bg-[#060B18] gym-backdrop text-slate-100 flex">
       <Sidebar
         role={role}
         activeNav={activeNav}
@@ -220,7 +219,7 @@ function GymManagementShell({
 
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top Bar */}
-        <header className="h-16 px-4 sm:px-6 lg:px-8 border-b border-white/10 bg-[#12141A] flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="h-16 px-4 sm:px-6 lg:px-8 border-b border-blue-400/15 bg-[#080F22]/90 backdrop-blur-md flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -246,7 +245,7 @@ function GymManagementShell({
                 setHubTab('add-member');
                 setActiveNav('members-hub');
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-zinc-100 hover:bg-white text-zinc-950 text-xs font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white text-xs font-semibold rounded-lg shadow-md shadow-blue-600/25 transition-all cursor-pointer whitespace-nowrap"
             >
               <UserPlus className="w-3.5 h-3.5" />
               <span>Add Member</span>
@@ -367,16 +366,18 @@ function WelcomeScreen({
   onSelectRoute: (route: PortalRoute) => void;
 }) {
   return (
-    <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
+    <div className="min-h-screen bg-[#060B18] gym-backdrop text-slate-100 flex items-center justify-center p-6">
       <div className="max-w-2xl w-full space-y-8 text-center">
-        <div className="space-y-3">
-          <div className="w-12 h-12 rounded-xl bg-zinc-100 text-zinc-950 flex items-center justify-center mx-auto">
-            <Dumbbell className="w-6 h-6" />
-          </div>
+        <div className="space-y-4">
+          <img
+            src="/logo.jpg"
+            alt="Tough Gym Fitness Logo"
+            className="w-32 h-32 rounded-2xl object-cover mx-auto border-2 border-blue-400/50 shadow-2xl shadow-blue-600/30"
+          />
           <h1 className="text-3xl font-bold text-white font-display tracking-tight">
             Welcome to Tough Gym Fitness
           </h1>
-          <p className="text-sm text-zinc-400">
+          <p className="text-sm text-slate-400">
             Select your dashboard portal to manage members, attendance, payments, and daily totals.
           </p>
         </div>
@@ -385,17 +386,17 @@ function WelcomeScreen({
           <button
             type="button"
             onClick={() => onSelectRoute('staff')}
-            className="gym-card rounded-xl p-6 space-y-3 hover:border-white/25 transition-colors cursor-pointer group"
+            className="gym-card rounded-2xl p-6 space-y-3 hover:border-blue-400/45 transition-all cursor-pointer group"
           >
-            <div className="w-10 h-10 rounded-lg bg-white/10 text-white flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-400/30 text-sky-300 flex items-center justify-center">
               <Users className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-white font-display flex items-center justify-between">
                 <span>Staff Dashboard</span>
-                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-white transition-colors" />
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-sky-300 transition-colors" />
               </h2>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Front-desk daily operations for adding members, marking attendance, and recording today&apos;s payments.
               </p>
             </div>
@@ -404,17 +405,17 @@ function WelcomeScreen({
           <button
             type="button"
             onClick={() => onSelectRoute('admin')}
-            className="gym-card rounded-xl p-6 space-y-3 hover:border-white/25 transition-colors cursor-pointer group"
+            className="gym-card rounded-2xl p-6 space-y-3 hover:border-blue-400/45 transition-all cursor-pointer group"
           >
-            <div className="w-10 h-10 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-sky-500 text-white flex items-center justify-center shadow-md shadow-blue-600/25">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
               <h2 className="text-lg font-bold text-white font-display flex items-center justify-between">
                 <span>Admin Dashboard</span>
-                <ArrowRight className="w-4 h-4 text-zinc-400 group-hover:text-white transition-colors" />
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-sky-300 transition-colors" />
               </h2>
-              <p className="text-xs text-zinc-400 mt-1">
+              <p className="text-xs text-slate-400 mt-1">
                 Password-protected full control with date calendars, delete actions, and complete revenue history.
               </p>
             </div>
@@ -446,14 +447,20 @@ function AdminPasswordGate({
   };
 
   return (
-    <div className="min-h-screen bg-[#0F1115] text-zinc-100 flex items-center justify-center p-6">
-      <div className="max-w-md w-full gym-card rounded-xl p-6 space-y-5">
-        <div className="space-y-1.5">
-          <div className="w-10 h-10 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center mb-3">
-            <Lock className="w-5 h-5" />
+    <div className="min-h-screen bg-[#060B18] gym-backdrop text-slate-100 flex items-center justify-center p-6">
+      <div className="max-w-md w-full gym-card rounded-2xl p-6 space-y-5">
+        <div className="space-y-2 text-center">
+          <img
+            src="/logo.jpg"
+            alt="Tough Gym Fitness Logo"
+            className="w-20 h-20 rounded-2xl object-cover mx-auto border border-blue-400/40 shadow-lg shadow-blue-600/25 mb-2"
+          />
+          <div className="inline-flex items-center gap-1.5 text-xs font-mono text-sky-300 uppercase tracking-wider">
+            <Lock className="w-3.5 h-3.5" />
+            <span>Protected Portal</span>
           </div>
           <h2 className="text-xl font-bold text-white font-display">Admin Dashboard Login</h2>
-          <p className="text-xs text-zinc-400">
+          <p className="text-xs text-slate-400">
             Enter the Admin password to access full Tough Gym Fitness controls.
           </p>
         </div>
@@ -466,7 +473,7 @@ function AdminPasswordGate({
           )}
 
           <div>
-            <label htmlFor="admin-pass" className="block text-xs font-medium text-zinc-300 mb-1.5">
+            <label htmlFor="admin-pass" className="block text-xs font-medium text-slate-300 mb-1.5">
               Password *
             </label>
             <input
@@ -480,7 +487,7 @@ function AdminPasswordGate({
                 setError('');
               }}
               placeholder="Enter admin password"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/20 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -488,13 +495,13 @@ function AdminPasswordGate({
             <button
               type="button"
               onClick={onBack}
-              className="px-4 py-2.5 text-xs font-medium text-zinc-300 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg cursor-pointer"
+              className="px-4 py-2.5 text-xs font-medium text-slate-300 bg-[#0D162C] hover:bg-[#132040] border border-blue-400/20 rounded-lg cursor-pointer"
             >
               Back
             </button>
             <button
               type="submit"
-              className="flex-1 py-2.5 text-xs font-semibold text-zinc-950 bg-zinc-100 hover:bg-white rounded-lg transition-colors cursor-pointer"
+              className="flex-1 py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg shadow-md shadow-blue-600/25 transition-all cursor-pointer"
             >
               Unlock Admin Dashboard
             </button>

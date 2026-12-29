@@ -76,7 +76,7 @@ export function MemberProfilePage({
 
   if (!member) {
     return (
-      <div className="bg-[#0F172A] border border-white/10 rounded-xl p-10 text-center space-y-4">
+      <div className="bg-[#0F172A] border border-blue-400/15 rounded-xl p-10 text-center space-y-4">
         <h3 className="text-lg font-semibold text-white font-display">Member Not Found</h3>
         <p className="text-sm text-slate-400">
           This member record may have been deleted or is no longer available.
@@ -131,7 +131,7 @@ export function MemberProfilePage({
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-white/10 text-slate-300 cursor-pointer"
+            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-blue-400/15 text-slate-300 cursor-pointer"
             aria-label="Back to Members"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -154,7 +154,7 @@ export function MemberProfilePage({
           <button
             type="button"
             onClick={() => onEdit(member)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E293B] hover:bg-[#273549] border border-blue-400/15 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             <Pencil className="w-4 h-4" />
             <span>Edit Member</span>
@@ -173,8 +173,8 @@ export function MemberProfilePage({
       {/* Member Info + ID Card Image */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Profile Details */}
-        <section className="lg:col-span-7 bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-5">
-          <h3 className="text-base font-semibold text-white font-display border-b border-white/10 pb-3">
+        <section className="lg:col-span-7 bg-[#0F172A] border border-blue-400/15 rounded-xl p-6 space-y-5">
+          <h3 className="text-base font-semibold text-white font-display border-b border-blue-400/15 pb-3">
             Member Details
           </h3>
 
@@ -217,8 +217,8 @@ export function MemberProfilePage({
         </section>
 
         {/* Uploaded ID Card Image */}
-        <section className="lg:col-span-5 bg-[#0F172A] border border-white/10 rounded-xl p-6 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
+        <section className="lg:col-span-5 bg-[#0F172A] border border-blue-400/15 rounded-xl p-6 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-3 border-b border-blue-400/15 pb-3">
             <h3 className="text-base font-semibold text-white font-display">
               Member ID Card Image
             </h3>

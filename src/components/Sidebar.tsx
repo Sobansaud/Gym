@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, Coins, Database, Dumbbell, LogOut, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { CalendarCheck, CalendarClock, Coins, Database, LogOut, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { NavSection, UserRole } from '../types/gym';
 
 interface SidebarProps {
@@ -71,19 +71,21 @@ export function Sidebar({
   };
 
   const content = (
-    <div className="flex flex-col h-full w-68 bg-[#12141A] border-r border-white/10">
+    <div className="flex flex-col h-full w-68 bg-gradient-to-b from-[#0A1124] to-[#060B18] border-r border-blue-400/15">
       {/* Brand */}
-      <div className="flex items-center justify-between px-5 h-16 border-b border-white/10 shrink-0">
+      <div className="flex items-center justify-between px-4 h-16 border-b border-blue-400/15 shrink-0">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-zinc-100 text-zinc-950 flex items-center justify-center shrink-0">
-            <Dumbbell className="w-4 h-4" />
-          </div>
+          <img
+            src="/logo.jpg"
+            alt="Tough Gym Fitness Logo"
+            className="w-10 h-10 rounded-xl object-cover border border-blue-400/40 shadow-md shadow-blue-600/25 shrink-0"
+          />
           <div className="min-w-0">
-            <span className="block font-display font-bold text-sm text-white truncate">
+            <span className="block font-display font-bold text-sm text-white truncate tracking-tight">
               {gymName || 'Tough Gym Fitness'}
             </span>
-            <span className="block text-[11px] font-mono uppercase text-zinc-400">
-              {role === 'admin' ? 'Admin Dashboard' : 'Staff Dashboard'}
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-blue-300/80">
+              {role === 'admin' ? 'Admin Portal' : 'Staff Portal'}
             </span>
           </div>
         </div>
@@ -110,18 +112,18 @@ export function Sidebar({
                 onNavigate(item.id);
                 onCloseMobile();
               }}
-              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer border ${
                 active
-                  ? 'bg-white/10 text-white'
-                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.04]'
+                  ? 'bg-gradient-to-r from-blue-600/30 to-sky-500/10 border-blue-400/40 text-white shadow-sm'
+                  : 'border-transparent text-slate-400 hover:text-slate-100 hover:bg-blue-500/10'
               }`}
             >
               <span className="flex items-center gap-3 min-w-0">
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-zinc-500'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-sky-300' : 'text-slate-500'}`} />
                 <span className="truncate">{item.label}</span>
               </span>
               {typeof item.badge === 'number' && item.badge > 0 && (
-                <span className="px-1.5 py-0.5 text-xs font-mono tabular-nums rounded bg-white/10 text-zinc-300 ml-2 shrink-0">
+                <span className="px-1.5 py-0.5 text-xs font-mono tabular-nums rounded bg-blue-500/20 text-blue-200 ml-2 shrink-0">
                   {item.badge}
                 </span>
               )}
@@ -131,12 +133,12 @@ export function Sidebar({
       </nav>
 
       {/* Footer / Database Status & Switch Portal */}
-      <div className="p-3 border-t border-white/10 space-y-2 shrink-0">
-        <div className="px-3 py-2 rounded-lg bg-[#181B22] border border-white/8 flex items-center gap-2.5">
-          <Database className="w-4 h-4 text-zinc-400 shrink-0" />
+      <div className="p-3 border-t border-blue-400/15 space-y-2 shrink-0">
+        <div className="px-3 py-2 rounded-lg bg-[#0D162C] border border-blue-400/15 flex items-center gap-2.5">
+          <Database className="w-4 h-4 text-sky-400 shrink-0" />
           <div className="min-w-0">
-            <p className="text-xs font-medium text-zinc-200 truncate">PostgreSQL</p>
-            <p className="text-[11px] font-mono text-zinc-400 truncate">db: gym</p>
+            <p className="text-xs font-medium text-slate-200 truncate">PostgreSQL Live</p>
+            <p className="text-[11px] font-mono text-sky-300/80 truncate">db: gym</p>
           </div>
         </div>
 

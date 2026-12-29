@@ -5,6 +5,17 @@ import { ensureSchema, pool } from './db.js';
 const app = express();
 const PORT = Number(process.env.PORT || 4000);
 
+app.use((req, res, next) => {
+  res.header('Access-Control-Allow-Origin', '*');
+  res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
+
 app.use(express.json({ limit: '5mb' }));
 
 function mapMemberRow(row: Record<string, unknown>) {
@@ -14,6 +25,8 @@ function mapMemberRow(row: Record<string, unknown>) {
     phone: row.phone as string,
     address: row.address as string,
     monthlyFee: Number(row.monthly_fee),
+    registrationFee: Number(row.registration_fee ?? 0),
+    discountPercent: Number(row.discount_percent ?? 0),
     startDate: row.start_date as string,
     renewalDate: row.renewal_date as string,
     status: row.status as 'Active' | 'Expired' | 'Inactive',
@@ -70,6 +83,8 @@ app.post('/api/members', async (req, res) => {
     phone,
     address,
     monthlyFee,
+    registrationFee = 0,
+    discountPercent = 0,
     startDate,
     renewalDate,
     status,
@@ -105,9 +120,10 @@ app.post('/api/members', async (req, res) => {
     const inserted = await client.query(
       `INSERT INTO members (
         member_id, full_name, phone, address, monthly_fee,
+        registration_fee, discount_percent,
         start_date, renewal_date, status, has_id_card, id_card_thumb,
         is_demo, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, $13)
       RETURNING *`,
       [
         id,
@@ -115,6 +131,8 @@ app.post('/api/members', async (req, res) => {
         String(phone || '').trim(),
         String(address || '').trim(),
         Math.round(Number(monthlyFee) || 0),
+        Math.max(0, Math.round(Number(registrationFee) || 0)),
+        Math.min(100, Math.max(0, Math.round(Number(discountPercent) || 0))),
         startDate,
         renewalDate,
         status || 'Active',
@@ -150,6 +168,8 @@ app.put('/api/members/:memberId', async (req, res) => {
     phone,
     address,
     monthlyFee,
+    registrationFee = 0,
+    discountPercent = 0,
     startDate,
     renewalDate,
     status,
@@ -202,11 +222,13 @@ app.put('/api/members/:memberId', async (req, res) => {
         phone = $3,
         address = $4,
         monthly_fee = $5,
-        start_date = $6,
-        renewal_date = $7,
-        status = $8,
-        has_id_card = $9,
-        id_card_thumb = $10,
+        registration_fee = $6,
+        discount_percent = $7,
+        start_date = $8,
+        renewal_date = $9,
+        status = $10,
+        has_id_card = $11,
+        id_card_thumb = $12,
         updated_at = NOW()
       WHERE member_id = $1
       RETURNING *`,
@@ -216,6 +238,8 @@ app.put('/api/members/:memberId', async (req, res) => {
         String(phone || '').trim(),
         String(address || '').trim(),
         Math.round(Number(monthlyFee) || 0),
+        Math.max(0, Math.round(Number(registrationFee) || 0)),
+        Math.min(100, Math.max(0, Math.round(Number(discountPercent) || 0))),
         startDate,
         renewalDate,
         status || 'Active',
@@ -941,6 +965,101 @@ app.delete('/api/staff-payments/:id', async (req, res) => {
   }
 });
 
+function mapExpenseRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    description: row.description as string,
+    amount: Number(row.amount ?? 0),
+    expenseDate: row.expense_date as string,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+// List expenses by date
+app.get('/api/expenses', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  try {
+    const result = await pool.query(
+      'SELECT * FROM expenses WHERE expense_date = $1 ORDER BY created_at DESC',
+      [dateStr]
+    );
+    res.json(result.rows.map(mapExpenseRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Add expense
+app.post('/api/expenses', async (req, res) => {
+  const { description, amount, expenseDate } = req.body;
+  const desc = String(description || '').trim();
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const date = expenseDate || new Date().toISOString().slice(0, 10);
+
+  if (!desc) {
+    res.status(400).json({ error: 'Expense description is required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `INSERT INTO expenses (description, amount, expense_date)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [desc.slice(0, 200), amt, date]
+    );
+    res.status(201).json(mapExpenseRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Update expense
+app.put('/api/expenses/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { description, amount } = req.body;
+  const desc = String(description || '').trim();
+  const amt = Math.max(0, Math.round(Number(amount) || 0));
+
+  if (!desc) {
+    res.status(400).json({ error: 'Expense description is required.' });
+    return;
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE expenses SET
+        description = $2,
+        amount = $3
+      WHERE id = $1
+      RETURNING *`,
+      [id, desc.slice(0, 200), amt]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Expense not found.' });
+      return;
+    }
+    res.json(mapExpenseRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Delete expense
+app.delete('/api/expenses/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query('DELETE FROM expenses WHERE id = $1', [id]);
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Expense not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // Grand total summary (today & date-wise range)
 app.get('/api/grand-total', async (req, res) => {
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -948,7 +1067,7 @@ app.get('/api/grand-total', async (req, res) => {
   const toDate = String(req.query.to || fromDate);
 
   try {
-    const [mpRes, wiRes, bevRes, spRes] = await Promise.all([
+    const [mpRes, wiRes, bevRes, spRes, expRes] = await Promise.all([
       pool.query(
         `SELECT mp.*, m.full_name, m.phone
          FROM member_payments mp
@@ -975,6 +1094,12 @@ app.get('/api/grand-total', async (req, res) => {
          ORDER BY payment_date DESC, created_at DESC`,
         [fromDate, toDate]
       ),
+      pool.query(
+        `SELECT * FROM expenses
+         WHERE expense_date >= $1 AND expense_date <= $2
+         ORDER BY expense_date DESC, created_at DESC`,
+        [fromDate, toDate]
+      ),
     ]);
 
     res.json({
@@ -984,6 +1109,7 @@ app.get('/api/grand-total', async (req, res) => {
       walkIns: wiRes.rows.map(mapWalkInRow),
       beverageSales: bevRes.rows.map(mapBeverageRow),
       staffPayments: spRes.rows.map(mapStaffPaymentRow),
+      expenses: expRes.rows.map(mapExpenseRow),
     });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });

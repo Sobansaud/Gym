@@ -53,11 +53,26 @@ export function AddEditMemberPage({
   const [monthlyFee, setMonthlyFee] = useState<string>(
     memberToEdit ? String(memberToEdit.monthlyFee) : String(defaultMonthlyFee || 4500)
   );
+  const [registrationFee, setRegistrationFee] = useState<string>(
+    memberToEdit ? String(memberToEdit.registrationFee ?? 0) : ''
+  );
+  const [discountPercent, setDiscountPercent] = useState<string>(
+    memberToEdit ? String(memberToEdit.discountPercent ?? 0) : ''
+  );
   const [startDate, setStartDate] = useState<string>(memberToEdit?.startDate || today);
   const [renewalDate, setRenewalDate] = useState<string>(
     memberToEdit?.renewalDate || addMonthsToDateStr(today, 1)
   );
   const [status, setStatus] = useState<MembershipStatus>(memberToEdit?.status || 'Active');
+
+  const parsedMonthlyFee = Math.max(0, Math.round(Number(monthlyFee) || 0));
+  const parsedRegFee = Math.max(0, Math.round(Number(registrationFee) || 0));
+  const parsedDiscount = Math.min(100, Math.max(0, Math.round(Number(discountPercent) || 0)));
+  const discountedFirstMonth = Math.max(
+    0,
+    Math.round(parsedMonthlyFee * (1 - parsedDiscount / 100))
+  );
+  const firstMonthTotal = discountedFirstMonth + parsedRegFee;
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [newImageDataUrl, setNewImageDataUrl] = useState<string | null>(null);
@@ -120,13 +135,12 @@ export function AddEditMemberPage({
   };
 
   const handleStartDateChange = (nextStart: string) => {
-    setStartDate(nextStart);
-    if (mode === 'add' && nextStart) {
-      const nextRenewal = addMonthsToDateStr(nextStart, 1);
-      setRenewalDate(nextRenewal);
-      if (status !== 'Inactive') {
-        setStatus(calculateStatusFromRenewal(nextRenewal));
-      }
+    const resolvedStart = nextStart || today;
+    setStartDate(resolvedStart);
+    const nextRenewal = addMonthsToDateStr(resolvedStart, 1);
+    setRenewalDate(nextRenewal);
+    if (status !== 'Inactive') {
+      setStatus(calculateStatusFromRenewal(nextRenewal));
     }
   };
 
@@ -147,8 +161,10 @@ export function AddEditMemberPage({
       phone: phone.trim(),
       address: address.trim(),
       monthlyFee: Number(monthlyFee),
-      startDate,
-      renewalDate,
+      registrationFee: parsedRegFee,
+      discountPercent: parsedDiscount,
+      startDate: startDate || today,
+      renewalDate: addMonthsToDateStr(startDate || today, 1),
       status,
       imageDataUrl: newImageDataUrl,
       thumbDataUrl: newThumbDataUrl,
@@ -193,7 +209,7 @@ export function AddEditMemberPage({
           <button
             type="button"
             onClick={onCancel}
-            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-white/10 text-slate-300 cursor-pointer"
+            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-blue-400/15 text-slate-300 cursor-pointer"
             aria-label="Go back"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -213,7 +229,7 @@ export function AddEditMemberPage({
 
       <form
         onSubmit={handleSubmit}
-        className="bg-[#0F172A] border border-white/10 rounded-xl p-6 space-y-6"
+        className="bg-[#0F172A] border border-blue-400/15 rounded-xl p-6 space-y-6"
       >
         {formError && (
           <div className="p-3.5 rounded-lg bg-red-500/10 border border-red-500/30 text-sm text-red-300">
@@ -235,7 +251,7 @@ export function AddEditMemberPage({
               value={memberId}
               onChange={(e) => setMemberId(e.target.value)}
               placeholder="e.g. GYM-1007"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 disabled:opacity-60"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500 disabled:opacity-60"
             />
           </div>
 
@@ -251,7 +267,7 @@ export function AddEditMemberPage({
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="e.g. Ahmed Hassan"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
             />
           </div>
 
@@ -267,14 +283,14 @@ export function AddEditMemberPage({
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="0300-1234567"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-white/10 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           {/* Monthly Fee */}
           <div>
             <label htmlFor="monthlyFee" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Monthly Membership Fee (RPM) *
+              Monthly Membership Fee (RM) *
             </label>
             <input
               id="monthlyFee"
@@ -284,13 +300,83 @@ export function AddEditMemberPage({
               max={500000}
               value={monthlyFee}
               onChange={(e) => setMonthlyFee(e.target.value)}
-              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+            />
+          </div>
+
+          {/* Optional Registration Fee (First Month Only) */}
+          <div>
+            <label htmlFor="registrationFee" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Registration Fee (RM) <span className="text-zinc-500">(Optional, 1st month only)</span>
+            </label>
+            <input
+              id="registrationFee"
+              type="number"
+              min={0}
+              max={500000}
+              value={registrationFee}
+              onChange={(e) => setRegistrationFee(e.target.value)}
+              placeholder="0"
+              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+            />
+          </div>
+
+          {/* Optional First-Month Discount (%) */}
+          <div>
+            <label htmlFor="discountPercent" className="block text-xs font-medium text-slate-300 mb-1.5">
+              First-Month Discount (%) <span className="text-zinc-500">(Optional, 1st month only)</span>
+            </label>
+            <input
+              id="discountPercent"
+              type="number"
+              min={0}
+              max={100}
+              value={discountPercent}
+              onChange={(e) => setDiscountPercent(e.target.value)}
+              placeholder="0 (e.g. 10 or 20)"
+              className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+            />
+          </div>
+
+          {/* Optional Start Date */}
+          <div>
+            <label htmlFor="startDate" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Start Date <span className="text-zinc-500">(Optional, auto-sets next month renewal)</span>
+            </label>
+            <input
+              id="startDate"
+              type="date"
+              value={startDate}
+              onChange={(e) => handleStartDateChange(e.target.value)}
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
             />
           </div>
         </div>
 
+        {/* First Month vs Next Month Fee Summary */}
+        <div className="p-4 rounded-xl bg-[#060B18] border border-blue-400/15 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+          <div>
+            <p className="text-zinc-400">1st Month Total (Fee − {parsedDiscount}% + {parsedRegFee} RM Reg)</p>
+            <p className="text-base font-bold font-mono text-emerald-400 mt-0.5">
+              {firstMonthTotal.toLocaleString('en-US')} RM
+            </p>
+          </div>
+          <div>
+            <p className="text-zinc-400">Next Month Renewal Fee</p>
+            <p className="text-base font-bold font-mono text-white mt-0.5">
+              {parsedMonthlyFee.toLocaleString('en-US')} RM
+            </p>
+          </div>
+          <div>
+            <p className="text-zinc-400">Next Month Renewal Date</p>
+            <p className="text-base font-bold font-mono text-zinc-200 mt-0.5">
+              {renewalDate}
+            </p>
+          </div>
+        </div>
+
         {/* Member ID Card Image Upload */}
-        <div className="pt-2 border-t border-white/10 space-y-3">
+        <div className="pt-2 border-t border-blue-400/15 space-y-3">
           <div className="flex items-center justify-between gap-3">
             <div>
               <p className="text-sm font-medium text-white">Member ID Card Image</p>
@@ -311,15 +397,15 @@ export function AddEditMemberPage({
           </div>
 
           {previewUrl ? (
-            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl bg-[#090F1D] border border-white/10">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 rounded-xl bg-[#090F1D] border border-blue-400/15">
               <img
                 src={previewUrl}
                 alt="Member ID Card Preview"
-                className="w-full sm:w-64 h-40 object-cover rounded-lg border border-white/10"
+                className="w-full sm:w-64 h-40 object-cover rounded-lg border border-blue-400/15"
               />
               <div className="space-y-2">
                 <p className="text-xs text-emerald-400 font-medium">ID card image ready</p>
-                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-white/10 rounded-lg cursor-pointer transition-colors">
+                <label className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-[#1E293B] hover:bg-[#273549] border border-blue-400/15 rounded-lg cursor-pointer transition-colors">
                   <Upload className="w-3.5 h-3.5" />
                   <span>Replace Image</span>
                   <input
@@ -358,12 +444,12 @@ export function AddEditMemberPage({
         </div>
 
         {/* Actions */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10">
+        <div className="flex items-center justify-end gap-3 pt-4 border-t border-blue-400/15">
           <button
             type="button"
             disabled={saving}
             onClick={onCancel}
-            className="px-4 py-2.5 text-sm font-medium text-slate-300 bg-[#1E293B] hover:bg-[#242832] border border-white/10 rounded-lg transition-colors cursor-pointer"
+            className="px-4 py-2.5 text-sm font-medium text-slate-300 bg-[#1E293B] hover:bg-[#242832] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
           >
             Cancel
           </button>

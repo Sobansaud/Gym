@@ -131,3 +131,34 @@ export function getMonthLabel(year: number, monthIndex0: number): string {
     year: 'numeric',
   });
 }
+
+export function formatWhatsAppPhone(rawPhone: string): string {
+  const digits = rawPhone.replace(/\D/g, '');
+  if (digits.startsWith('00')) return digits.slice(2);
+  if (digits.startsWith('0') && digits.length === 11) {
+    return `92${digits.slice(1)}`;
+  }
+  return digits;
+}
+
+const WA_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+export function isWhatsAppOnCooldown(memberId: string): boolean {
+  try {
+    const raw = localStorage.getItem(`wa_sent_${memberId}`);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts)) return false;
+    return Date.now() - ts < WA_COOLDOWN_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function markWhatsAppSent(memberId: string): void {
+  try {
+    localStorage.setItem(`wa_sent_${memberId}`, String(Date.now()));
+  } catch {
+    // ignore storage quota errors
+  }
+}

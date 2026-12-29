@@ -95,14 +95,14 @@ export function AttendanceSectionPage({
       </div>
 
       {/* 2 Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         <button
           type="button"
           onClick={() => onTabChange('members-attendance')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'members-attendance'
-              ? 'bg-zinc-100 text-zinc-950'
-              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+              ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
           <CalendarCheck className="w-4 h-4" />
@@ -114,8 +114,8 @@ export function AttendanceSectionPage({
           onClick={() => onTabChange('walk-in-customers')}
           className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'walk-in-customers'
-              ? 'bg-zinc-100 text-zinc-950'
-              : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+              ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
           <UserCheck className="w-4 h-4" />
@@ -142,7 +142,7 @@ export function AttendanceSectionPage({
           {/* Date (Admin only) & Summary Strip */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             {role === 'admin' ? (
-              <div className="flex items-center gap-2.5 bg-[#161920] border border-white/10 rounded-xl px-3.5 py-2 self-start">
+              <div className="flex items-center gap-2.5 bg-[#0B1224] border border-blue-400/15 rounded-xl px-3.5 py-2 self-start">
                 <CalendarDays className="w-4 h-4 text-zinc-300" />
                 <input
                   type="date"
@@ -162,7 +162,7 @@ export function AttendanceSectionPage({
                 )}
               </div>
             ) : (
-              <div className="text-xs font-mono text-zinc-400 bg-[#161920] border border-white/10 rounded-xl px-3.5 py-2 self-start">
+              <div className="text-xs font-mono text-zinc-400 bg-[#0B1224] border border-blue-400/15 rounded-xl px-3.5 py-2 self-start">
                 Today: {todayStr}
               </div>
             )}
@@ -198,7 +198,7 @@ export function AttendanceSectionPage({
                 value={walkInSearch}
                 onChange={(e) => setWalkInSearch(e.target.value)}
                 placeholder="Search walk-in by name or phone..."
-                className="w-full pl-10 pr-4 py-2 text-sm bg-[#161920] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full pl-10 pr-4 py-2 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 

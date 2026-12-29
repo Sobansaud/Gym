@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   CalendarDays,
+  Clock,
   Coins,
   CupSoda,
   Droplets,
@@ -10,21 +11,29 @@ import {
   Phone,
   Plus,
   QrCode,
+  Receipt,
   Save,
   Trash2,
   TrendingUp,
+  UserCheck,
   UserMinus,
+  Users,
+  Wallet,
   X,
 } from 'lucide-react';
-import { formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
+import { addDaysToDateStr, formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
 import {
+  createExpense,
   createStaffPayment,
+  deleteExpense,
   deleteStaffPayment,
   fetchGrandTotal,
+  fetchStaffPaymentsByDate,
   GrandTotalPayload,
+  updateExpense,
   updateStaffPayment,
 } from '../services/gymService';
-import { GrandTotalTab, StaffPayment, UserRole } from '../types/gym';
+import { ExpenseRecord, GrandTotalTab, StaffPayment, UserRole } from '../types/gym';
 
 function isOlderThan24Hours(isoDate: string): boolean {
   const createdMs = new Date(isoDate).getTime();
@@ -46,10 +55,12 @@ export function GrandTotalPage({
   onNotify,
 }: GrandTotalPageProps) {
   const todayStr = getTodayStr();
+  const yesterdayStr = addDaysToDateStr(todayStr, -1);
   const [selectedDay, setSelectedDay] = useState<string>(todayStr);
   const [fromDate, setFromDate] = useState<string>(todayStr);
   const [toDate, setToDate] = useState<string>(todayStr);
   const [data, setData] = useState<GrandTotalPayload | null>(null);
+  const [yesterdayStaff, setYesterdayStaff] = useState<StaffPayment[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
   // Paid to Staff form
@@ -58,6 +69,12 @@ export function GrandTotalPage({
   const [staffPhone, setStaffPhone] = useState<string>('');
   const [staffAmount, setStaffAmount] = useState<string>('');
   const [savingStaff, setSavingStaff] = useState<boolean>(false);
+
+  // Expenses form
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [expenseDesc, setExpenseDesc] = useState<string>('');
+  const [expenseAmount, setExpenseAmount] = useState<string>('');
+  const [savingExpense, setSavingExpense] = useState<boolean>(false);
 
   const effectiveFrom =
     role === 'staff'
@@ -74,9 +91,13 @@ export function GrandTotalPage({
 
   const loadGrandTotal = useCallback(() => {
     setLoading(true);
-    fetchGrandTotal(effectiveFrom, effectiveTo)
-      .then((res) => {
+    Promise.all([
+      fetchGrandTotal(effectiveFrom, effectiveTo),
+      fetchStaffPaymentsByDate(yesterdayStr),
+    ])
+      .then(([res, yestStaff]) => {
         setData(res);
+        setYesterdayStaff(yestStaff);
         setLoading(false);
       })
       .catch((err) => {
@@ -87,7 +108,7 @@ export function GrandTotalPage({
           err instanceof Error ? err.message : String(err)
         );
       });
-  }, [effectiveFrom, effectiveTo, onNotify]);
+  }, [effectiveFrom, effectiveTo, yesterdayStr, onNotify]);
 
   useEffect(() => {
     loadGrandTotal();
@@ -98,6 +119,7 @@ export function GrandTotalPage({
     const wi = data?.walkIns || [];
     const bev = data?.beverageSales || [];
     const sp = data?.staffPayments || [];
+    const exp = data?.expenses || [];
 
     const memberCash = mp.filter((p) => p.paymentMethod === 'Cash');
     const memberScan = mp.filter((p) => p.paymentMethod === 'Scan');
@@ -120,6 +142,8 @@ export function GrandTotalPage({
     const bevCashNoProteinSum = sum(bevCashNoProtein);
     const bevScanNoProteinSum = sum(bevScanNoProtein);
     const staffPaidSum = sum(sp);
+    const expensesSum = sum(exp);
+    const yesterdayStaffSum = sum(yesterdayStaff);
 
     const cashMembershipWalkIn = memberCashSum + walkInCashSum;
     const scanMembershipWalkIn = memberScanSum + walkInScanSum;
@@ -141,6 +165,7 @@ export function GrandTotalPage({
       bevCashNoProtein,
       bevScanNoProtein,
       staffPayments: sp,
+      expenses: exp,
       memberCashSum,
       memberScanSum,
       walkInCashSum,
@@ -150,6 +175,8 @@ export function GrandTotalPage({
       bevCashNoProteinSum,
       bevScanNoProteinSum,
       staffPaidSum,
+      expensesSum,
+      yesterdayStaffSum,
       cashMembershipWalkIn,
       scanMembershipWalkIn,
       cashExceptProtein,
@@ -159,7 +186,7 @@ export function GrandTotalPage({
       grandTotal,
       afterPaidToStaff,
     };
-  }, [data]);
+  }, [data, yesterdayStaff]);
 
   const topCornerTotal = useMemo(() => {
     const dayTag = effectiveFrom === todayStr ? 'Today' : formatDisplayDate(effectiveFrom);
@@ -190,6 +217,15 @@ export function GrandTotalPage({
     if (activeTab === 'paid-to-staff') {
       return { label: `${dayTag} Paid to Staff`, amount: totals.staffPaidSum };
     }
+    if (activeTab === 'yesterday-staff-pay') {
+      return {
+        label: `Yesterday Staff Pay (${formatDisplayDate(yesterdayStr)})`,
+        amount: totals.yesterdayStaffSum,
+      };
+    }
+    if (activeTab === 'expenses') {
+      return { label: `${dayTag} Expenses`, amount: totals.expensesSum };
+    }
     return {
       label:
         effectiveFrom === todayStr && effectiveTo === todayStr
@@ -197,7 +233,7 @@ export function GrandTotalPage({
           : `Grand Total (${formatDisplayDate(effectiveFrom)} – ${formatDisplayDate(effectiveTo)})`,
       amount: totals.grandTotal,
     };
-  }, [activeTab, totals, effectiveFrom, effectiveTo, todayStr]);
+  }, [activeTab, totals, effectiveFrom, effectiveTo, todayStr, yesterdayStr]);
 
   const handleAddStaffPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -253,6 +289,56 @@ export function GrandTotalPage({
     }
   };
 
+  const handleSaveExpense = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const desc = expenseDesc.trim();
+    const amt = Math.max(0, Math.round(Number(expenseAmount) || 0));
+    if (!desc || amt <= 0) {
+      onNotify('error', 'Missing Fields', 'Please enter what the expense was for and the amount.');
+      return;
+    }
+
+    setSavingExpense(true);
+    try {
+      if (editingExpense) {
+        await updateExpense(editingExpense.id, {
+          description: desc,
+          amount: amt,
+          expenseDate: editingExpense.expenseDate,
+        });
+        setEditingExpense(null);
+        setExpenseDesc('');
+        setExpenseAmount('');
+        onNotify('success', 'Expense Updated', `${desc} · ${formatPKR(amt)}`);
+      } else {
+        await createExpense({
+          description: desc,
+          amount: amt,
+          expenseDate: effectiveFrom,
+        });
+        setExpenseDesc('');
+        setExpenseAmount('');
+        onNotify('success', 'Expense Added', `${desc} · ${formatPKR(amt)}`);
+      }
+      loadGrandTotal();
+    } catch (err) {
+      onNotify('error', 'Failed to Save Expense', err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingExpense(false);
+    }
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    try {
+      await deleteExpense(id);
+      if (editingExpense?.id === id) setEditingExpense(null);
+      onNotify('info', 'Expense Removed', 'Expense record deleted.');
+      loadGrandTotal();
+    } catch (err) {
+      onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const tabs: {
     id: GrandTotalTab;
     label: string;
@@ -294,8 +380,18 @@ export function GrandTotalPage({
       icon: UserMinus,
     },
     {
+      id: 'yesterday-staff-pay',
+      label: 'H: Yesterday Staff Pay',
+      icon: Clock,
+    },
+    {
+      id: 'expenses',
+      label: 'I: Expenses',
+      icon: Receipt,
+    },
+    {
       id: 'grand-total-summary',
-      label: 'H: Grand Total',
+      label: 'J: Grand Total',
       icon: TrendingUp,
     },
   ];
@@ -327,7 +423,7 @@ export function GrandTotalPage({
       </div>
 
       {/* 8 Tabs (A - H) */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -338,8 +434,8 @@ export function GrandTotalPage({
               onClick={() => onTabChange(tab.id)}
               className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
@@ -349,8 +445,10 @@ export function GrandTotalPage({
         })}
       </div>
 
-      {/* Calendar Filter for Tabs A - G (Admin only) */}
-      {role === 'admin' && activeTab !== 'grand-total-summary' && (
+      {/* Calendar Filter for Tabs A - I (Admin only, excluding Yesterday Staff Pay & Grand Total) */}
+      {role === 'admin' &&
+        activeTab !== 'grand-total-summary' &&
+        activeTab !== 'yesterday-staff-pay' && (
         <div className="gym-card rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <CalendarDays className="w-4 h-4 text-zinc-400" />
@@ -362,14 +460,14 @@ export function GrandTotalPage({
               type="date"
               value={selectedDay}
               onChange={(e) => setSelectedDay(e.target.value)}
-              className="px-3 py-1.5 text-xs font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+              className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
             />
           </div>
 
           <button
             type="button"
             onClick={() => setSelectedDay(todayStr)}
-            className="px-3.5 py-1.5 text-xs font-semibold bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg transition-colors cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-md shadow-blue-600/20 rounded-lg transition-colors cursor-pointer"
           >
             Today
           </button>
@@ -387,7 +485,7 @@ export function GrandTotalPage({
           {activeTab === 'cash-membership-walkin' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Membership Fee Cash ({totals.memberCash.length})
                   </span>
@@ -415,7 +513,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Walk-in Fee Cash ({totals.walkInCash.length})
                   </span>
@@ -448,7 +546,7 @@ export function GrandTotalPage({
           {activeTab === 'scan-membership-walkin' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Membership Fee Scan ({totals.memberScan.length})
                   </span>
@@ -476,7 +574,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Walk-in Fee Scan ({totals.walkInScan.length})
                   </span>
@@ -508,7 +606,7 @@ export function GrandTotalPage({
           {/* TAB C: Today Cash (Water, Drinks & Proteins) */}
           {activeTab === 'cash-drinks-proteins' && (
             <div className="gym-card rounded-xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+              <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                 <span className="text-sm font-semibold text-white">
                   Water, Drinks &amp; Proteins — Cash ({totals.bevCash.length})
                 </span>
@@ -540,7 +638,7 @@ export function GrandTotalPage({
           {/* TAB D: Today Scan (Water, Drinks & Proteins) */}
           {activeTab === 'scan-drinks-proteins' && (
             <div className="gym-card rounded-xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+              <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                 <span className="text-sm font-semibold text-white">
                   Water, Drinks &amp; Proteins — Scan ({totals.bevScan.length})
                 </span>
@@ -573,7 +671,7 @@ export function GrandTotalPage({
           {activeTab === 'cash-all-except-protein' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Members Cash ({totals.memberCash.length})
                   </span>
@@ -596,7 +694,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Walk-in Cash ({totals.walkInCash.length})
                   </span>
@@ -619,7 +717,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Water &amp; Drinks Cash ({totals.bevCashNoProtein.length})
                   </span>
@@ -649,7 +747,7 @@ export function GrandTotalPage({
           {activeTab === 'scan-all-except-protein' && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Members Scan ({totals.memberScan.length})
                   </span>
@@ -672,7 +770,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Walk-in Scan ({totals.walkInScan.length})
                   </span>
@@ -695,7 +793,7 @@ export function GrandTotalPage({
               </div>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Water &amp; Drinks Scan ({totals.bevScanNoProtein.length})
                   </span>
@@ -760,7 +858,7 @@ export function GrandTotalPage({
                       value={staffName}
                       onChange={(e) => setStaffName(e.target.value)}
                       placeholder="e.g. Usman Ali"
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
                     />
                   </div>
 
@@ -775,7 +873,7 @@ export function GrandTotalPage({
                       value={staffPhone}
                       onChange={(e) => setStaffPhone(e.target.value)}
                       placeholder="0300-1234567"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#0B0C0E] border border-white/10 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
                     />
                   </div>
 
@@ -791,7 +889,7 @@ export function GrandTotalPage({
                       value={staffAmount}
                       onChange={(e) => setStaffAmount(e.target.value)}
                       placeholder="500"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#0B0C0E] border border-white/10 rounded-xl text-white focus:outline-none focus:border-zinc-400"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
                     />
                   </div>
 
@@ -799,7 +897,7 @@ export function GrandTotalPage({
                     <button
                       type="submit"
                       disabled={savingStaff}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-zinc-100 hover:bg-white disabled:opacity-60 text-zinc-950 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {savingStaff ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -815,7 +913,7 @@ export function GrandTotalPage({
               </form>
 
               <div className="gym-card rounded-xl overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
                     Staff Payouts ({totals.staffPayments.length})
                   </span>
@@ -882,7 +980,189 @@ export function GrandTotalPage({
             </div>
           )}
 
-          {/* TAB H: Grand Total Today & Date Wise */}
+          {/* TAB H: Yesterday Staff Pay */}
+          {activeTab === 'yesterday-staff-pay' && (
+            <div className="gym-card rounded-xl overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
+                <span className="text-sm font-semibold text-white">
+                  Yesterday Staff Pay — {formatDisplayDate(yesterdayStr)} ({yesterdayStaff.length})
+                </span>
+                <span className="text-sm font-mono font-bold text-red-400">
+                  -{formatPKR(totals.yesterdayStaffSum)}
+                </span>
+              </div>
+              {yesterdayStaff.length === 0 ? (
+                <p className="p-8 text-center text-xs text-zinc-400">
+                  No staff payouts were recorded yesterday ({formatDisplayDate(yesterdayStr)}).
+                </p>
+              ) : (
+                <div className="divide-y divide-white/8">
+                  {yesterdayStaff.map((sp) => (
+                    <div
+                      key={sp.id}
+                      className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                    >
+                      <div className="flex flex-wrap items-center gap-3">
+                        <span className="text-sm font-semibold text-white">{sp.staffName}</span>
+                        <span className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400">
+                          <Phone className="w-3 h-3" />
+                          {sp.phone}
+                        </span>
+                      </div>
+                      <span className="text-sm font-mono font-bold text-red-400">
+                        {formatPKR(sp.amount)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB I: Expenses */}
+          {activeTab === 'expenses' && (
+            <div className="space-y-4">
+              <form onSubmit={handleSaveExpense} className="gym-card rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-white font-display">
+                    {editingExpense
+                      ? `Edit Expense · ${editingExpense.description}`
+                      : `Add Expense (${formatDisplayDate(effectiveFrom)})`}
+                  </h3>
+                  {editingExpense && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingExpense(null);
+                        setExpenseDesc('');
+                        setExpenseAmount('');
+                      }}
+                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Cancel</span>
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
+                  <div className="md:col-span-7">
+                    <label htmlFor="exp-desc" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Expense Details (What was purchased/paid?) *
+                    </label>
+                    <input
+                      id="exp-desc"
+                      type="text"
+                      required
+                      value={expenseDesc}
+                      onChange={(e) => setExpenseDesc(e.target.value)}
+                      placeholder="e.g. Electricity bill, Cleaning supplies, Equipment repair"
+                      className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+                    />
+                  </div>
+
+                  <div className="md:col-span-3">
+                    <label htmlFor="exp-amount" className="block text-xs font-medium text-zinc-300 mb-1.5">
+                      Amount (RM) *
+                    </label>
+                    <input
+                      id="exp-amount"
+                      type="number"
+                      min={1}
+                      required
+                      value={expenseAmount}
+                      onChange={(e) => setExpenseAmount(e.target.value)}
+                      placeholder="100"
+                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <button
+                      type="submit"
+                      disabled={savingExpense}
+                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {savingExpense ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : editingExpense ? (
+                        <Save className="w-4 h-4" />
+                      ) : (
+                        <Plus className="w-4 h-4" />
+                      )}
+                      <span>{editingExpense ? 'Update' : 'Add'}</span>
+                    </button>
+                  </div>
+                </div>
+              </form>
+
+              <div className="gym-card rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-white">
+                    Expenses ({totals.expenses.length})
+                  </span>
+                  <span className="text-sm font-mono font-bold text-red-400">
+                    {formatPKR(totals.expensesSum)}
+                  </span>
+                </div>
+                {totals.expenses.length === 0 ? (
+                  <p className="p-8 text-center text-xs text-zinc-400">
+                    No expenses recorded on {formatDisplayDate(effectiveFrom)}.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/8">
+                    {totals.expenses.map((ex) => {
+                      const editLocked = role === 'staff' && isOlderThan24Hours(ex.createdAt);
+                      return (
+                        <div
+                          key={ex.id}
+                          className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-white">{ex.description}</p>
+                            <p className="text-xs font-mono text-zinc-400">
+                              {formatDisplayDate(ex.expenseDate)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="text-sm font-mono font-bold text-red-400">
+                              {formatPKR(ex.amount)}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={editLocked}
+                              onClick={() => {
+                                setEditingExpense(ex);
+                                setExpenseDesc(ex.description);
+                                setExpenseAmount(String(ex.amount));
+                              }}
+                              title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
+                              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                              aria-label="Edit expense"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            {role === 'admin' && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteExpense(ex.id)}
+                                className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                                aria-label="Delete expense"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB J: Grand Total Today & Date Wise */}
           {activeTab === 'grand-total-summary' && (
             <div className="space-y-5">
               {/* Date Range Selector (Admin only) */}
@@ -899,7 +1179,7 @@ export function GrandTotalPage({
                         type="date"
                         value={fromDate}
                         onChange={(e) => setFromDate(e.target.value)}
-                        className="px-3 py-1.5 text-xs font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+                        className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
                       />
                     </div>
                     <div className="flex items-center gap-2">
@@ -911,7 +1191,7 @@ export function GrandTotalPage({
                         type="date"
                         value={toDate}
                         onChange={(e) => setToDate(e.target.value)}
-                        className="px-3 py-1.5 text-xs font-mono bg-[#0B0C0E] border border-white/10 rounded-lg text-white focus:outline-none focus:border-zinc-400"
+                        className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
                       />
                     </div>
                   </div>
@@ -922,85 +1202,130 @@ export function GrandTotalPage({
                       setFromDate(todayStr);
                       setToDate(todayStr);
                     }}
-                    className="px-3.5 py-1.5 text-xs font-semibold bg-zinc-100 hover:bg-white text-zinc-950 rounded-lg transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-md shadow-blue-600/20 rounded-lg transition-colors cursor-pointer"
                   >
                     Today
                   </button>
                 </div>
               )}
 
-              {/* Breakdown Grid including Paid to Staff */}
+              {/* Breakdown Grid including Paid to Staff & Expenses */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Members Cash</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.memberCashSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.memberCash.length} payments</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Members Cash</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.memberCashSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.memberCash.length} payments</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <Users className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Members Scan</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.memberScanSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.memberScan.length} payments</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Members Scan</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.memberScanSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.memberScan.length} payments</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+                    <QrCode className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Walk-in Cash</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.walkInCashSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.walkInCash.length} walk-ins</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Walk-in Cash</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.walkInCashSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.walkInCash.length} walk-ins</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                    <UserCheck className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Walk-in Scan</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.walkInScanSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.walkInScan.length} walk-ins</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Walk-in Scan</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.walkInScanSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.walkInScan.length} walk-ins</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+                    <QrCode className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Drinks &amp; Proteins Cash</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.bevCashSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.bevCash.length} sales</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-amber-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Drinks &amp; Proteins Cash</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.bevCashSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.bevCash.length} sales</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                    <CupSoda className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Drinks &amp; Proteins Scan</p>
-                  <p className="text-lg font-bold font-mono text-white">
-                    {formatPKR(totals.bevScanSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.bevScan.length} sales</p>
+                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-violet-400/70 flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-medium text-zinc-400">Drinks &amp; Proteins Scan</p>
+                    <p className="text-xl font-bold font-mono text-white">
+                      {formatPKR(totals.bevScanSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500">{totals.bevScan.length} sales</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-400 flex items-center justify-center shrink-0">
+                    <Droplets className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Total Cash Collected</p>
-                  <p className="text-lg font-bold font-mono text-emerald-400">
-                    {formatPKR(totals.totalCashAll)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">All Cash sources</p>
+                <div className="gym-card rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-emerald-300">Total Cash Collected</p>
+                    <p className="text-xl font-bold font-mono text-emerald-400">
+                      {formatPKR(totals.totalCashAll)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">All Cash sources</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
+                    <Banknote className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1">
-                  <p className="text-xs text-zinc-400">Total Scan Collected</p>
-                  <p className="text-lg font-bold font-mono text-zinc-100">
-                    {formatPKR(totals.totalScanAll)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">All Scan sources</p>
+                <div className="gym-card rounded-2xl p-5 border border-sky-500/30 bg-sky-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-sky-300">Total Scan Collected</p>
+                    <p className="text-xl font-bold font-mono text-sky-300">
+                      {formatPKR(totals.totalScanAll)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">All Scan sources</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 flex items-center justify-center shrink-0">
+                    <Wallet className="w-4 h-4" />
+                  </div>
                 </div>
 
-                <div className="gym-card rounded-xl p-4 space-y-1 border-red-500/25">
-                  <p className="text-xs text-red-300">Paid to Staff</p>
-                  <p className="text-lg font-bold font-mono text-red-400">
-                    {formatPKR(totals.staffPaidSum)}
-                  </p>
-                  <p className="text-[11px] text-zinc-500">{totals.staffPayments.length} payouts</p>
+                <div className="gym-card rounded-2xl p-5 border border-red-500/30 bg-red-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-red-300">Paid to Staff</p>
+                    <p className="text-xl font-bold font-mono text-red-400">
+                      {formatPKR(totals.staffPaidSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">{totals.staffPayments.length} payouts</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 flex items-center justify-center shrink-0">
+                    <UserMinus className="w-4 h-4" />
+                  </div>
                 </div>
               </div>
 
@@ -1022,7 +1347,7 @@ export function GrandTotalPage({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="pt-4 border-t border-blue-400/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <p className="text-xs uppercase tracking-wider text-zinc-400">
                       After Paid to Staff

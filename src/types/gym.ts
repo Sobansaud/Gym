@@ -43,6 +43,8 @@ export type GrandTotalTab =
   | 'cash-all-except-protein'
   | 'scan-all-except-protein'
   | 'paid-to-staff'
+  | 'yesterday-staff-pay'
+  | 'expenses'
   | 'grand-total-summary';
 
 export type MembersDirectoryTab = 'total-members' | 'inactive-members' | 'expired-members';
@@ -77,6 +79,8 @@ export interface Member {
   phone: string;
   address: string;
   monthlyFee: number;
+  registrationFee: number;
+  discountPercent: number;
   startDate: string; // YYYY-MM-DD
   renewalDate: string; // YYYY-MM-DD
   status: MembershipStatus;
@@ -94,6 +98,8 @@ export interface MemberFormInput {
   phone: string;
   address: string;
   monthlyFee: number;
+  registrationFee?: number;
+  discountPercent?: number;
   startDate: string;
   renewalDate: string;
   status: MembershipStatus;
@@ -197,6 +203,20 @@ export interface StaffPaymentInput {
   phone: string;
   amount: number;
   paymentDate: string;
+}
+
+export interface ExpenseRecord {
+  id: number;
+  description: string;
+  amount: number;
+  expenseDate: string;
+  createdAt: string;
+}
+
+export interface ExpenseInput {
+  description: string;
+  amount: number;
+  expenseDate: string;
 }
 
 export interface ToastMessage {

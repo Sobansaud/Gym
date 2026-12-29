@@ -120,7 +120,7 @@ export function MembersHubPage({
       </div>
 
       {/* Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-white/10 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -136,8 +136,8 @@ export function MembersHubPage({
               }}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-zinc-100 text-zinc-950'
-                  : 'bg-[#161920] text-zinc-300 hover:text-white border border-white/10'
+                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
               <Icon className="w-4 h-4 shrink-0" />
@@ -188,7 +188,7 @@ export function MembersHubPage({
                 value={editSearch}
                 onChange={(e) => setEditSearch(e.target.value)}
                 placeholder="Search member by name or ID..."
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
             <button
@@ -197,7 +197,7 @@ export function MembersHubPage({
                 onSetMemberToEdit(null);
                 onTabChange('add-member');
               }}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-100 hover:bg-white text-zinc-950 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
             >
               <UserPlus className="w-4 h-4" />
               <span>Add New Member</span>
@@ -247,7 +247,7 @@ export function MembersHubPage({
                         <button
                           type="button"
                           onClick={() => handleEditClick(member)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-zinc-100 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-zinc-100 bg-[#111B33] hover:bg-[#192748] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Edit</span>
@@ -272,7 +272,7 @@ export function MembersHubPage({
               value={expiredSearch}
               onChange={(e) => setExpiredSearch(e.target.value)}
               placeholder="Search expired members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#161920] border border-white/10 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-zinc-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -316,7 +316,7 @@ export function MembersHubPage({
                         <button
                           type="button"
                           onClick={() => handleEditClick(member)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-zinc-100 bg-[#1B1E24] hover:bg-[#252A33] border border-white/10 rounded-lg transition-colors cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-zinc-100 bg-[#111B33] hover:bg-[#192748] border border-blue-400/15 rounded-lg transition-colors cursor-pointer"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                           <span>Edit</span>
