@@ -169,7 +169,7 @@ export function isNewMemberActive(startDate: string, fullName: string, todayStr:
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return false;
   const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
   if (todayStr >= oneMonthAfterStart) return false;
-  return /^\s*new\b/i.test(fullName) || startDate.slice(0, 7) === todayStr.slice(0, 7);
+  return /^\s*new\b/i.test(fullName);
 }
 
 /**
