@@ -280,7 +280,7 @@ export function AddEditMemberPage({
               required
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="e.g. Ahmed Hassan"
+              placeholder="e.g. Enter name"
               className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
             />
           </div>
