@@ -23,10 +23,12 @@ function mapMemberRow(row: Record<string, unknown>) {
     memberId: row.member_id as string,
     fullName: row.full_name as string,
     phone: row.phone as string,
-    address: row.address as string,
+    address: (row.address as string) || '',
     monthlyFee: Number(row.monthly_fee),
     registrationFee: Number(row.registration_fee ?? 0),
     discountPercent: Number(row.discount_percent ?? 0),
+    profilePicture: (row.profile_picture as string) || '',
+    note: (row.note as string) || '',
     startDate: row.start_date as string,
     renewalDate: row.renewal_date as string,
     status: row.status as 'Active' | 'Expired' | 'Inactive',
@@ -81,10 +83,12 @@ app.post('/api/members', async (req, res) => {
     memberId,
     fullName,
     phone,
-    address,
-    monthlyFee,
+    address = '',
+    monthlyFee = 110,
     registrationFee = 0,
     discountPercent = 0,
+    profilePicture = '',
+    note = '',
     startDate,
     renewalDate,
     status,
@@ -95,6 +99,7 @@ app.post('/api/members', async (req, res) => {
   } = req.body;
 
   const id = String(memberId || '').trim();
+  const trimmedNote = String(note || '').trim().slice(0, 200);
   if (!id) {
     res.status(400).json({ error: 'Member ID is required.' });
     return;
@@ -117,22 +122,25 @@ app.post('/api/members', async (req, res) => {
     }
 
     const hasIdCard = Boolean(imageDataUrl && thumbDataUrl);
+    const feeVal = Math.max(0, Math.round(Number(monthlyFee) || 0));
     const inserted = await client.query(
       `INSERT INTO members (
         member_id, full_name, phone, address, monthly_fee,
-        registration_fee, discount_percent,
+        registration_fee, discount_percent, profile_picture, note,
         start_date, renewal_date, status, has_id_card, id_card_thumb,
         is_demo, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, FALSE, $13)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, FALSE, $15)
       RETURNING *`,
       [
         id,
         String(fullName || '').trim(),
         String(phone || '').trim(),
         String(address || '').trim(),
-        Math.round(Number(monthlyFee) || 0),
+        feeVal,
         Math.max(0, Math.round(Number(registrationFee) || 0)),
-        Math.min(100, Math.max(0, Math.round(Number(discountPercent) || 0))),
+        Math.max(0, Math.round(Number(discountPercent) || 0)),
+        String(profilePicture || ''),
+        trimmedNote,
         startDate,
         renewalDate,
         status || 'Active',
@@ -147,6 +155,17 @@ app.post('/api/members', async (req, res) => {
         `INSERT INTO member_cards (member_id, image_data_url, mime_type, updated_by)
          VALUES ($1, $2, $3, $4)`,
         [id, imageDataUrl, mimeType || 'image/jpeg', createdBy]
+      );
+    }
+
+    // Auto-create pending payment if a note was provided during signup
+    if (trimmedNote) {
+      const numMatch = trimmedNote.match(/\d+/);
+      const pendingAmt = numMatch ? Math.max(0, Number(numMatch[0])) : 0;
+      await client.query(
+        `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
+         VALUES ($1, $2, $3, 'Cash')`,
+        [id, pendingAmt, trimmedNote]
       );
     }
 
@@ -166,10 +185,12 @@ app.put('/api/members/:memberId', async (req, res) => {
   const {
     fullName,
     phone,
-    address,
-    monthlyFee,
+    address = '',
+    monthlyFee = 110,
     registrationFee = 0,
     discountPercent = 0,
+    profilePicture,
+    note = '',
     startDate,
     renewalDate,
     status,
@@ -180,12 +201,13 @@ app.put('/api/members/:memberId', async (req, res) => {
     updatedBy = 'admin',
   } = req.body;
 
+  const trimmedNote = String(note || '').trim().slice(0, 200);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
 
     const current = await client.query(
-      'SELECT has_id_card, id_card_thumb FROM members WHERE member_id = $1',
+      'SELECT has_id_card, id_card_thumb, profile_picture, note FROM members WHERE member_id = $1',
       [id]
     );
     if (!current.rowCount) {
@@ -196,6 +218,11 @@ app.put('/api/members/:memberId', async (req, res) => {
 
     let nextHasIdCard = Boolean(current.rows[0].has_id_card);
     let nextThumb = String(current.rows[0].id_card_thumb || '');
+    const nextProfilePic =
+      profilePicture !== undefined
+        ? String(profilePicture || '')
+        : String(current.rows[0].profile_picture || '');
+    const prevNote = String(current.rows[0].note || '');
 
     if (removeIdCard) {
       nextHasIdCard = false;
@@ -224,11 +251,13 @@ app.put('/api/members/:memberId', async (req, res) => {
         monthly_fee = $5,
         registration_fee = $6,
         discount_percent = $7,
-        start_date = $8,
-        renewal_date = $9,
-        status = $10,
-        has_id_card = $11,
-        id_card_thumb = $12,
+        profile_picture = $8,
+        note = $9,
+        start_date = $10,
+        renewal_date = $11,
+        status = $12,
+        has_id_card = $13,
+        id_card_thumb = $14,
         updated_at = NOW()
       WHERE member_id = $1
       RETURNING *`,
@@ -237,9 +266,11 @@ app.put('/api/members/:memberId', async (req, res) => {
         String(fullName || '').trim(),
         String(phone || '').trim(),
         String(address || '').trim(),
-        Math.round(Number(monthlyFee) || 0),
+        Math.max(0, Math.round(Number(monthlyFee) || 0)),
         Math.max(0, Math.round(Number(registrationFee) || 0)),
-        Math.min(100, Math.max(0, Math.round(Number(discountPercent) || 0))),
+        Math.max(0, Math.round(Number(discountPercent) || 0)),
+        nextProfilePic,
+        trimmedNote,
         startDate,
         renewalDate,
         status || 'Active',
@@ -247,6 +278,16 @@ app.put('/api/members/:memberId', async (req, res) => {
         nextThumb,
       ]
     );
+
+    if (trimmedNote && trimmedNote !== prevNote) {
+      const numMatch = trimmedNote.match(/\d+/);
+      const pendingAmt = numMatch ? Math.max(0, Number(numMatch[0])) : 0;
+      await client.query(
+        `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
+         VALUES ($1, $2, $3, 'Cash')`,
+        [id, pendingAmt, trimmedNote]
+      );
+    }
 
     await client.query('COMMIT');
     res.json(mapMemberRow(updated.rows[0]));
@@ -516,12 +557,29 @@ function mapWalkInRow(row: Record<string, unknown>) {
     customerName: row.customer_name as string,
     phone: row.phone as string,
     paymentMethod: row.payment_method as 'Cash' | 'Scan',
-    amount: Number(row.amount ?? 500),
+    amount: Number(row.amount ?? 7),
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     visitDate: row.visit_date as string,
     createdAt: new Date(row.created_at as string).toISOString(),
     updatedAt: new Date(row.updated_at as string).toISOString(),
   };
 }
+
+// Search distinct previous walk-in customers by name/phone
+app.get('/api/walk-ins/history', async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT DISTINCT ON (LOWER(customer_name), phone)
+         id, customer_name, phone, payment_method, amount, visit_date, created_at, updated_at, receipt_data_url
+       FROM walk_in_customers
+       ORDER BY LOWER(customer_name), phone, created_at DESC
+       LIMIT 200`
+    );
+    res.json(result.rows.map(mapWalkInRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
 
 // List walk-in customers by date
 app.get('/api/walk-ins', async (req, res) => {
@@ -539,7 +597,7 @@ app.get('/api/walk-ins', async (req, res) => {
 
 // Add walk-in customer
 app.post('/api/walk-ins', async (req, res) => {
-  const { customerName, phone, paymentMethod, amount = 500, visitDate } = req.body;
+  const { customerName, phone, paymentMethod, amount = 7, visitDate, receiptDataUrl = '' } = req.body;
   const name = String(customerName || '').trim();
   const phoneStr = String(phone || '').trim();
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
@@ -553,10 +611,10 @@ app.post('/api/walk-ins', async (req, res) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO walk_in_customers (customer_name, phone, payment_method, amount, visit_date)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO walk_in_customers (customer_name, phone, payment_method, amount, visit_date, receipt_data_url)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING *`,
-      [name, phoneStr, method, amt, date]
+      [name, phoneStr, method, amt, date, String(receiptDataUrl || '')]
     );
     res.status(201).json(mapWalkInRow(result.rows[0]));
   } catch (err) {
@@ -629,6 +687,7 @@ function mapMemberPaymentRow(row: Record<string, unknown>) {
     paymentMethod: row.payment_method as 'Cash' | 'Scan',
     paymentDate: row.payment_date as string,
     note: (row.note as string) || '',
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     createdAt: new Date(row.created_at as string).toISOString(),
   };
 }
@@ -659,14 +718,24 @@ app.get('/api/member-payments', async (req, res) => {
   }
 });
 
-// Record a member payment (and auto-renew member to next month)
+// Record a member payment (multi-month renewal support + receipt + pending)
 app.post('/api/member-payments', async (req, res) => {
-  const { memberId, amount, paymentMethod, paymentDate, note = '', pendingAmount } = req.body;
+  const {
+    memberId,
+    amount,
+    paymentMethod,
+    paymentDate,
+    note = '',
+    pendingAmount,
+    months = 1,
+    receiptDataUrl = '',
+  } = req.body;
   const id = String(memberId || '').trim();
   const amt = Math.max(0, Math.round(Number(amount) || 0));
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
   const date = paymentDate || new Date().toISOString().slice(0, 10);
   const trimmedNote = String(note || '').trim().slice(0, 200);
+  const monthsCount = Math.max(1, Math.min(24, Math.round(Number(months) || 1)));
 
   if (!id) {
     res.status(400).json({ error: 'Member ID is required.' });
@@ -689,8 +758,10 @@ app.post('/api/member-payments', async (req, res) => {
 
     const currentRenewal = String(memRes.rows[0].renewal_date || date);
     const memberFee = Number(memRes.rows[0].monthly_fee || 0);
-    const baseDate = currentRenewal > date ? currentRenewal : date;
-    const nextRenewal = addOneMonthStr(baseDate);
+    let nextRenewal = currentRenewal > date ? currentRenewal : date;
+    for (let i = 0; i < monthsCount; i++) {
+      nextRenewal = addOneMonthStr(nextRenewal);
+    }
 
     await client.query(
       `UPDATE members SET
@@ -701,11 +772,19 @@ app.post('/api/member-payments', async (req, res) => {
       [id, nextRenewal]
     );
 
+    const monthTag = monthsCount > 1 ? ` (${monthsCount} months)` : '';
     const inserted = await client.query(
-      `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note, receipt_data_url)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
-      [id, amt, method, date, trimmedNote || `Renewed until ${nextRenewal}`]
+      [
+        id,
+        amt,
+        method,
+        date,
+        (trimmedNote || `Renewed until ${nextRenewal}`) + monthTag,
+        String(receiptDataUrl || ''),
+      ]
     );
 
     // If note is written or pendingAmount > 0, record in pending_payments
@@ -923,11 +1002,12 @@ app.delete('/api/pending-payments/:id', async (req, res) => {
 function mapBeverageRow(row: Record<string, unknown>) {
   return {
     id: Number(row.id),
-    category: row.category as 'Water' | 'Drinks' | 'Proteins',
+    category: row.category as string,
     itemName: (row.item_name as string) || '',
     quantity: Number(row.quantity ?? 1),
     amount: Number(row.amount ?? 0),
     paymentMethod: row.payment_method as 'Cash' | 'Scan',
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     saleDate: row.sale_date as string,
     createdAt: new Date(row.created_at as string).toISOString(),
   };
@@ -947,24 +1027,219 @@ app.get('/api/beverage-sales', async (req, res) => {
   }
 });
 
-// Add beverage / protein sale
+// Add beverage / protein / custom sale (and decrement stock_items)
 app.post('/api/beverage-sales', async (req, res) => {
-  const { category, itemName = '', quantity = 1, amount, paymentMethod, saleDate } = req.body;
-  const validCat = category === 'Drinks' || category === 'Proteins' ? category : 'Water';
+  const { category, itemName = '', quantity = 1, amount, paymentMethod, saleDate, receiptDataUrl = '' } = req.body;
+  const validCat = String(category || 'Water');
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
   const qty = Math.max(1, Math.round(Number(quantity) || 1));
   const amt = Math.max(0, Math.round(Number(amount) || 0));
   const date = saleDate || new Date().toISOString().slice(0, 10);
   const label = String(itemName || '').trim() || validCat;
 
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, sale_date, receipt_data_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [validCat, label, qty, amt, method, date, String(receiptDataUrl || '')]
+    );
+
+    // Automatically deduct from stock_items if a matching item exists
+    await client.query(
+      `UPDATE stock_items SET current_stock = GREATEST(0, current_stock - $2)
+       WHERE LOWER(item_name) = LOWER($1)`,
+      [label, qty]
+    );
+
+    await client.query('COMMIT');
+    res.status(201).json(mapBeverageRow(result.rows[0]));
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Walk-in Promotions endpoints
+function mapPromoRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    customerName: row.customer_name as string,
+    phone: row.phone as string,
+    promotionType: row.promotion_type as 'Review' | 'TikTok' | 'Instagram' | 'Free',
+    visitDate: row.visit_date as string,
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+app.get('/api/walk-in-promotions', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
   try {
     const result = await pool.query(
-      `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, sale_date)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING *`,
-      [validCat, label, qty, amt, method, date]
+      'SELECT * FROM walk_in_promotions WHERE visit_date = $1 ORDER BY created_at DESC',
+      [dateStr]
     );
-    res.status(201).json(mapBeverageRow(result.rows[0]));
+    res.json(result.rows.map(mapPromoRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/walk-in-promotions', async (req, res) => {
+  const { customerName, phone, promotionType = 'Review', visitDate } = req.body;
+  const name = String(customerName || '').trim();
+  const phoneStr = String(phone || '').trim();
+  const validTypes = ['Review', 'TikTok', 'Instagram', 'Free'];
+  const pType = validTypes.includes(promotionType) ? promotionType : 'Review';
+  const date = visitDate || new Date().toISOString().slice(0, 10);
+  if (!name || !phoneStr) {
+    res.status(400).json({ error: 'Customer name and phone number are required.' });
+    return;
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO walk_in_promotions (customer_name, phone, promotion_type, visit_date)
+       VALUES ($1, $2, $3, $4)
+       RETURNING *`,
+      [name, phoneStr, pType, date]
+    );
+    res.status(201).json(mapPromoRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.delete('/api/walk-in-promotions/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    await pool.query('DELETE FROM walk_in_promotions WHERE id = $1', [id]);
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Stock Management endpoints
+function mapStockRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    itemName: row.item_name as string,
+    category: row.category as string,
+    unitPrice: Number(row.unit_price ?? 0),
+    currentStock: Number(row.current_stock ?? 0),
+    monthStartStock: Number(row.month_start_stock ?? 0),
+    monthKey: (row.month_key as string) || '',
+    isCustom: Boolean(row.is_custom),
+    createdAt: new Date(row.created_at as string).toISOString(),
+  };
+}
+
+app.get('/api/stock', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const monthKey = dateStr.slice(0, 7);
+  try {
+    const [itemsRes, daySoldRes, monthSoldRes] = await Promise.all([
+      pool.query('SELECT * FROM stock_items ORDER BY category ASC, id ASC'),
+      pool.query(
+        `SELECT LOWER(item_name) AS key_name, SUM(quantity)::int AS qty
+         FROM beverage_sales
+         WHERE sale_date = $1
+         GROUP BY LOWER(item_name)`,
+        [dateStr]
+      ),
+      pool.query(
+        `SELECT LOWER(item_name) AS key_name, SUM(quantity)::int AS qty
+         FROM beverage_sales
+         WHERE TO_CHAR(sale_date, 'YYYY-MM') = $1
+         GROUP BY LOWER(item_name)`,
+        [monthKey]
+      ),
+    ]);
+    const dayMap = new Map<string, number>();
+    daySoldRes.rows.forEach((r) => dayMap.set(String(r.key_name), Number(r.qty)));
+    const monthMap = new Map<string, number>();
+    monthSoldRes.rows.forEach((r) => monthMap.set(String(r.key_name), Number(r.qty)));
+
+    const items = itemsRes.rows.map((r) => {
+      const mapped = mapStockRow(r);
+      const key = mapped.itemName.toLowerCase();
+      return {
+        ...mapped,
+        soldOnDate: dayMap.get(key) || 0,
+        soldInMonth: monthMap.get(key) || 0,
+        monthEndStock: mapped.currentStock,
+      };
+    });
+    res.json({ date: dateStr, monthKey, items });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.post('/api/stock', async (req, res) => {
+  const { itemName, category = 'Other', unitPrice = 0, currentStock = 0, isCustom = true } = req.body;
+  const name = String(itemName || '').trim();
+  const price = Math.max(0, Math.round(Number(unitPrice) || 0));
+  const stock = Math.max(0, Math.round(Number(currentStock) || 0));
+  const monthKey = new Date().toISOString().slice(0, 7);
+  if (!name) {
+    res.status(400).json({ error: 'Item name is required.' });
+    return;
+  }
+  try {
+    const result = await pool.query(
+      `INSERT INTO stock_items (item_name, category, unit_price, current_stock, month_start_stock, month_key, is_custom)
+       VALUES ($1, $2, $3, $4, $4, $5, $6)
+       ON CONFLICT (item_name) DO UPDATE SET
+         category = EXCLUDED.category,
+         unit_price = EXCLUDED.unit_price,
+         current_stock = EXCLUDED.current_stock
+       RETURNING *`,
+      [name, String(category || 'Other'), price, stock, monthKey, Boolean(isCustom)]
+    );
+    res.status(201).json(mapStockRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.put('/api/stock/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { unitPrice, currentStock, monthStartStock } = req.body;
+  try {
+    const result = await pool.query(
+      `UPDATE stock_items SET
+        unit_price = COALESCE($2, unit_price),
+        current_stock = COALESCE($3, current_stock),
+        month_start_stock = COALESCE($4, month_start_stock)
+       WHERE id = $1
+       RETURNING *`,
+      [
+        id,
+        unitPrice !== undefined ? Math.max(0, Math.round(Number(unitPrice))) : null,
+        currentStock !== undefined ? Math.max(0, Math.round(Number(currentStock))) : null,
+        monthStartStock !== undefined ? Math.max(0, Math.round(Number(monthStartStock))) : null,
+      ]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Stock item not found.' });
+      return;
+    }
+    res.json(mapStockRow(result.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.delete('/api/stock/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    await pool.query('DELETE FROM stock_items WHERE id = $1', [id]);
+    res.json({ deleted: true });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
   }

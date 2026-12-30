@@ -15,9 +15,12 @@ import {
   REGEX_PATTERNS,
   StaffPayment,
   StaffPaymentInput,
+  StockItem,
   WalkInCustomer,
   WalkInCustomerInput,
   WalkInPaymentMethod,
+  WalkInPromotion,
+  WalkInPromotionInput,
 } from '../types/gym';
 
 type Listener = () => void;
@@ -94,10 +97,10 @@ export function validateMemberInput(input: MemberFormInput): string | null {
   }
   const phone = input.phone.trim();
   if (phone.length < FIELD_LIMITS.phoneMin || phone.length > FIELD_LIMITS.phoneMax) {
-    return 'Please enter a valid mobile or WhatsApp number.';
+    return 'Please enter a valid mobile or WhatsApp number (with country code if needed).';
   }
   if (!REGEX_PATTERNS.phone.test(phone)) {
-    return 'Phone number must contain valid digits (e.g. 0300-1234567 or +923001234567).';
+    return 'Phone number must contain valid digits (e.g. 011-1235678 or +60111235678).';
   }
   const address = input.address.trim();
   if (address.length < FIELD_LIMITS.addressMin || address.length > FIELD_LIMITS.addressMax) {
@@ -664,6 +667,68 @@ export async function deletePendingPayment(id: number): Promise<void> {
     method: 'DELETE',
   });
   emitPendingChanged();
+}
+
+export async function fetchWalkInHistory(): Promise<WalkInCustomer[]> {
+  return apiJson<WalkInCustomer[]>('/api/walk-ins/history');
+}
+
+export async function fetchWalkInPromotions(dateStr: string): Promise<WalkInPromotion[]> {
+  return apiJson<WalkInPromotion[]>(
+    `/api/walk-in-promotions?date=${encodeURIComponent(dateStr)}`
+  );
+}
+
+export async function createWalkInPromotion(
+  input: WalkInPromotionInput
+): Promise<WalkInPromotion> {
+  return apiJson<WalkInPromotion>('/api/walk-in-promotions', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteWalkInPromotion(id: number): Promise<void> {
+  await apiJson<{ deleted: boolean }>(`/api/walk-in-promotions/${id}`, {
+    method: 'DELETE',
+  });
+}
+
+export async function fetchStock(dateStr: string): Promise<{
+  date: string;
+  monthKey: string;
+  items: StockItem[];
+}> {
+  return apiJson(`/api/stock?date=${encodeURIComponent(dateStr)}`);
+}
+
+export async function createStockItem(input: {
+  itemName: string;
+  category: string;
+  unitPrice: number;
+  currentStock: number;
+  isCustom?: boolean;
+}): Promise<StockItem> {
+  return apiJson<StockItem>('/api/stock', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function updateStockItem(
+  id: number,
+  input: { unitPrice?: number; currentStock?: number; monthStartStock?: number }
+): Promise<StockItem> {
+  return apiJson<StockItem>(`/api/stock/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function deleteStockItem(id: number): Promise<void> {
+  await apiJson<{ deleted: boolean }>(`/api/stock/${id}`, {
+    method: 'DELETE',
+  });
 }
 
 export async function createStaffPayment(

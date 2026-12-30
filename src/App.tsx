@@ -43,7 +43,7 @@ import { GrandTotalPage } from './pages/GrandTotalPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 
 const DEFAULT_EXPIRING_SOON_DAYS = 7;
-const DEFAULT_MONTHLY_FEE = 4500;
+const DEFAULT_MONTHLY_FEE = 110;
 const ADMIN_PASSWORD = 'Gym12345@';
 const ADMIN_AUTH_KEY = 'tough_gym_admin_authed';
 

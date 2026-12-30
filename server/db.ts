@@ -20,9 +20,11 @@ export async function ensureSchema(): Promise<void> {
       full_name VARCHAR(100) NOT NULL,
       phone VARCHAR(24) NOT NULL,
       address VARCHAR(250) NOT NULL,
-      monthly_fee INTEGER NOT NULL DEFAULT 4500 CHECK (monthly_fee >= 0 AND monthly_fee <= 500000),
+      monthly_fee INTEGER NOT NULL DEFAULT 110 CHECK (monthly_fee >= 0 AND monthly_fee <= 500000),
       registration_fee INTEGER NOT NULL DEFAULT 0 CHECK (registration_fee >= 0),
-      discount_percent INTEGER NOT NULL DEFAULT 0 CHECK (discount_percent >= 0 AND discount_percent <= 100),
+      discount_percent INTEGER NOT NULL DEFAULT 0 CHECK (discount_percent >= 0),
+      profile_picture TEXT NOT NULL DEFAULT '',
+      note VARCHAR(200) NOT NULL DEFAULT '',
       start_date DATE NOT NULL,
       renewal_date DATE NOT NULL,
       status VARCHAR(16) NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Expired', 'Inactive')),
@@ -135,5 +137,63 @@ export async function ensureSchema(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_pending_payments_member ON pending_payments(member_id);
+
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS profile_picture TEXT NOT NULL DEFAULT '';
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS note VARCHAR(200) NOT NULL DEFAULT '';
+    ALTER TABLE members DROP CONSTRAINT IF EXISTS members_discount_percent_check;
+    ALTER TABLE walk_in_customers ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
+    ALTER TABLE member_payments ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
+    ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
+
+    CREATE TABLE IF NOT EXISTS walk_in_promotions (
+      id SERIAL PRIMARY KEY,
+      customer_name VARCHAR(100) NOT NULL,
+      phone VARCHAR(24) NOT NULL,
+      promotion_type VARCHAR(32) NOT NULL DEFAULT 'Review' CHECK (promotion_type IN ('Review', 'TikTok', 'Instagram', 'Free')),
+      visit_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_walkin_promos_date ON walk_in_promotions(visit_date);
+
+    CREATE TABLE IF NOT EXISTS stock_items (
+      id SERIAL PRIMARY KEY,
+      item_name VARCHAR(100) NOT NULL UNIQUE,
+      category VARCHAR(32) NOT NULL DEFAULT 'Other',
+      unit_price INTEGER NOT NULL DEFAULT 0 CHECK (unit_price >= 0),
+      current_stock INTEGER NOT NULL DEFAULT 0,
+      month_start_stock INTEGER NOT NULL DEFAULT 0,
+      month_key VARCHAR(7) NOT NULL DEFAULT '',
+      is_custom BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
+
+  // Seed default stock items if empty
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const existingStock = await pool.query('SELECT COUNT(*)::int AS cnt FROM stock_items');
+  if (Number(existingStock.rows[0]?.cnt ?? 0) === 0) {
+    const defaults = [
+      ['Water', 'Water', 2, 100, 100, monthKey, false],
+      ['Yellow Drink', 'Drinks', 7, 50, 50, monthKey, false],
+      ['Yellow Red', 'Drinks', 5, 50, 50, monthKey, false],
+      ['Yellow Orange', 'Drinks', 5, 50, 50, monthKey, false],
+      ['Black Yellow', 'Drinks', 5, 50, 50, monthKey, false],
+      ['Black Red', 'Drinks', 5, 50, 50, monthKey, false],
+      ['Whey Depot', 'Proteins', 5, 30, 30, monthKey, false],
+      ['Coffee Blend', 'Proteins', 30, 20, 20, monthKey, false],
+      ['Creatine', 'Proteins', 190, 15, 15, monthKey, false],
+      ['ISO Ject', 'Proteins', 550, 10, 10, monthKey, false],
+      ['Carnigen', 'Proteins', 200, 15, 15, monthKey, false],
+      ['EVP', 'Proteins', 230, 10, 10, monthKey, false],
+      ['Shakers', 'Proteins', 25, 25, 25, monthKey, false],
+    ];
+    for (const d of defaults) {
+      await pool.query(
+        `INSERT INTO stock_items (item_name, category, unit_price, current_stock, month_start_stock, month_key, is_custom)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (item_name) DO NOTHING`,
+        d
+      );
+    }
+  }
 }

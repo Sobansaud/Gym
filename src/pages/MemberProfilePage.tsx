@@ -209,10 +209,24 @@ export function MemberProfilePage({
                 {formatDisplayDate(member.renewalDate)}
               </dd>
             </div>
-            <div className="sm:col-span-2">
-              <dt className="text-xs text-slate-400">Residential Address</dt>
-              <dd className="text-slate-100 mt-0.5 leading-relaxed">{member.address}</dd>
-            </div>
+            {member.profilePicture && (
+              <div>
+                <dt className="text-xs text-slate-400">Profile Photo</dt>
+                <dd className="mt-1">
+                  <img
+                    src={member.profilePicture}
+                    alt={member.fullName}
+                    className="w-16 h-16 rounded-full object-cover border border-blue-400/40"
+                  />
+                </dd>
+              </div>
+            )}
+            {member.note && (
+              <div className="sm:col-span-2">
+                <dt className="text-xs text-slate-400">Note</dt>
+                <dd className="text-amber-300 mt-0.5">{member.note}</dd>
+              </div>
+            )}
           </dl>
         </section>
 
@@ -271,13 +285,15 @@ export function MemberProfilePage({
         </section>
       </div>
 
-      {/* Individual Member Monthly Attendance Calendar */}
-      <MemberAttendanceCalendar
-        memberId={member.memberId}
-        memberName={member.fullName}
-        adminUid={adminUid}
-        onNotify={onNotify}
-      />
+      {/* Individual Member Monthly Attendance Calendar (Hidden for Expired members) */}
+      {effectiveStatus !== 'Expired' && (
+        <MemberAttendanceCalendar
+          memberId={member.memberId}
+          memberName={member.fullName}
+          adminUid={adminUid}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* Fullscreen Lightbox for ID Card */}
       {lightboxOpen && cardImageUrl && (

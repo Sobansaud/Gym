@@ -58,13 +58,17 @@ export function MembersHubPage({
 
   const filteredEditMembers = useMemo(() => {
     const q = editSearch.trim().toLowerCase();
-    if (!q) return members;
-    return members.filter(
-      (m) =>
+    return members.filter((m) => {
+      const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+      // Do NOT show Expired members in Edit Member tab
+      if (eff === 'Expired') return false;
+      if (!q) return true;
+      return (
         m.fullName.toLowerCase().includes(q) ||
         m.memberId.toLowerCase().includes(q)
-    );
-  }, [members, editSearch]);
+      );
+    });
+  }, [members, editSearch, todayStr]);
 
   const filteredExpiredMembers = useMemo(() => {
     const q = expiredSearch.trim().toLowerCase();
@@ -92,7 +96,7 @@ export function MembersHubPage({
       id: 'edit-member',
       label: 'Edit Member',
       icon: Pencil,
-      badge: members.length,
+      badge: members.filter((m) => computeEffectiveStatus(m.renewalDate, m.status, todayStr) !== 'Expired').length,
     },
   ];
 

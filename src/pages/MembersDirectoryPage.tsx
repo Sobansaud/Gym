@@ -115,10 +115,12 @@ export function MembersDirectoryPage({
     return members
       .filter((m) => {
         if (m.status !== 'Expired') return false;
-        if (expiredViewMode === 'daily') {
-          if (m.renewalDate > selectedDay && m.status !== 'Expired') return false;
-        } else {
-          if (!m.renewalDate.startsWith(selectedMonth)) return false;
+        if (expiredViewMode === 'monthly') {
+          const matchesMonth =
+            m.renewalDate.startsWith(selectedMonth) ||
+            m.startDate.startsWith(selectedMonth) ||
+            m.updatedAt.startsWith(selectedMonth);
+          if (!matchesMonth) return false;
         }
 
         if (q) {
@@ -131,7 +133,7 @@ export function MembersDirectoryPage({
         return true;
       })
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
-  }, [members, expiredViewMode, selectedDay, selectedMonth, expiredSearch]);
+  }, [members, expiredViewMode, selectedMonth, expiredSearch]);
 
   const expiredFeeSum = useMemo(
     () => filteredExpiredMembers.reduce((acc, m) => acc + (m.monthlyFee || 0), 0),
@@ -252,18 +254,27 @@ export function MembersDirectoryPage({
                 const eff = computeEffectiveStatus(member.renewalDate, member.status, todayStr);
                 const daysLeft = getDaysUntil(member.renewalDate, todayStr);
                 const expSoon = isExpiringSoon(member.renewalDate, eff, expiringSoonDays, todayStr);
+                const isNewSignup =
+                  member.startDate.slice(0, 7) === todayStr.slice(0, 7) ||
+                  member.fullName.toLowerCase().startsWith('new ');
+                const avatarSrc =
+                  member.profilePicture || (member.hasIdCard ? member.idCardThumb : '');
 
                 return (
                   <div
                     key={member.memberId}
-                    className="gym-card rounded-xl p-5 flex flex-col justify-between gap-4 hover:border-white/20 transition-colors"
+                    className={`gym-card rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                      isNewSignup
+                        ? 'border border-sky-400/50 bg-sky-500/[0.06]'
+                        : 'hover:border-white/20'
+                    }`}
                   >
                     <div className="space-y-3">
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          {member.hasIdCard && member.idCardThumb ? (
+                          {avatarSrc ? (
                             <img
-                              src={member.idCardThumb}
+                              src={avatarSrc}
                               alt={member.fullName}
                               className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
                             />
@@ -273,9 +284,16 @@ export function MembersDirectoryPage({
                             </div>
                           )}
                           <div className="min-w-0">
-                            <span className="text-xs font-mono text-zinc-400">
-                              {member.memberId}
-                            </span>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-mono text-zinc-400">
+                                {member.memberId}
+                              </span>
+                              {isNewSignup && (
+                                <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-sky-500/20 text-sky-300 border border-sky-400/35">
+                                  New
+                                </span>
+                              )}
+                            </div>
                             <h3 className="text-base font-bold text-white truncate">
                               {member.fullName}
                             </h3>

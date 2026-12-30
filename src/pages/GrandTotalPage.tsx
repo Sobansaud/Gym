@@ -819,99 +819,12 @@ export function GrandTotalPage({
             </div>
           )}
 
-          {/* TAB G: Paid to Staff */}
+          {/* TAB G: Paid to Staff (Read-Only Summary — Add in Payments) */}
           {activeTab === 'paid-to-staff' && (
             <div className="space-y-4">
-              <form onSubmit={handleAddStaffPayment} className="gym-card rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white font-display">
-                    {editingStaff
-                      ? `Edit Staff Payout · ${editingStaff.staffName}`
-                      : `Add Paid to Staff (${formatDisplayDate(effectiveFrom)})`}
-                  </h3>
-                  {editingStaff && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingStaff(null);
-                        setStaffName('');
-                        setStaffPhone('');
-                        setStaffAmount('');
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Cancel</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
-                  <div className="md:col-span-4">
-                    <label htmlFor="staff-name" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                      Staff Name *
-                    </label>
-                    <input
-                      id="staff-name"
-                      type="text"
-                      required
-                      value={staffName}
-                      onChange={(e) => setStaffName(e.target.value)}
-                      placeholder="e.g. Usman Ali"
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
-                    />
-                  </div>
-
-                  <div className="md:col-span-3">
-                    <label htmlFor="staff-phone" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                      Phone Number *
-                    </label>
-                    <input
-                      id="staff-phone"
-                      type="tel"
-                      required
-                      value={staffPhone}
-                      onChange={(e) => setStaffPhone(e.target.value)}
-                      placeholder="0300-1234567"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
-                    />
-                  </div>
-
-                  <div className="md:col-span-3">
-                    <label htmlFor="staff-amount" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                      Amount (RM) *
-                    </label>
-                    <input
-                      id="staff-amount"
-                      type="number"
-                      min={1}
-                      required
-                      value={staffAmount}
-                      onChange={(e) => setStaffAmount(e.target.value)}
-                      placeholder="500"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <button
-                      type="submit"
-                      disabled={savingStaff}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {savingStaff ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : editingStaff ? (
-                        <Save className="w-4 h-4" />
-                      ) : (
-                        <Plus className="w-4 h-4" />
-                      )}
-                      <span>{editingStaff ? 'Update' : 'Add'}</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-
+              <div className="gym-card rounded-xl px-5 py-3 text-xs text-zinc-400">
+                To add or edit staff payouts, go to <strong className="text-white">Payments → Paid to Staff</strong>.
+              </div>
               <div className="gym-card rounded-xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
@@ -1019,83 +932,12 @@ export function GrandTotalPage({
             </div>
           )}
 
-          {/* TAB I: Expenses */}
+          {/* TAB I: Expenses (Read-Only Summary — Add in Payments) */}
           {activeTab === 'expenses' && (
             <div className="space-y-4">
-              <form onSubmit={handleSaveExpense} className="gym-card rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-sm font-semibold text-white font-display">
-                    {editingExpense
-                      ? `Edit Expense · ${editingExpense.description}`
-                      : `Add Expense (${formatDisplayDate(effectiveFrom)})`}
-                  </h3>
-                  {editingExpense && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingExpense(null);
-                        setExpenseDesc('');
-                        setExpenseAmount('');
-                      }}
-                      className="inline-flex items-center gap-1 text-xs text-zinc-400 hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                      <span>Cancel</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-end">
-                  <div className="md:col-span-7">
-                    <label htmlFor="exp-desc" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                      Expense Details (What was purchased/paid?) *
-                    </label>
-                    <input
-                      id="exp-desc"
-                      type="text"
-                      required
-                      value={expenseDesc}
-                      onChange={(e) => setExpenseDesc(e.target.value)}
-                      placeholder="e.g. Electricity bill, Cleaning supplies, Equipment repair"
-                      className="w-full px-3.5 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
-                    />
-                  </div>
-
-                  <div className="md:col-span-3">
-                    <label htmlFor="exp-amount" className="block text-xs font-medium text-zinc-300 mb-1.5">
-                      Amount (RM) *
-                    </label>
-                    <input
-                      id="exp-amount"
-                      type="number"
-                      min={1}
-                      required
-                      value={expenseAmount}
-                      onChange={(e) => setExpenseAmount(e.target.value)}
-                      placeholder="100"
-                      className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <button
-                      type="submit"
-                      disabled={savingExpense}
-                      className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-60 text-white shadow-md shadow-blue-600/20 text-sm font-semibold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {savingExpense ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : editingExpense ? (
-                        <Save className="w-4 h-4" />
-                      ) : (
-                        <Plus className="w-4 h-4" />
-                      )}
-                      <span>{editingExpense ? 'Update' : 'Add'}</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-
+              <div className="gym-card rounded-xl px-5 py-3 text-xs text-zinc-400">
+                To add or edit expenses, go to <strong className="text-white">Payments → Expenses</strong>.
+              </div>
               <div className="gym-card rounded-xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">

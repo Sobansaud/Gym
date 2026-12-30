@@ -23,11 +23,16 @@ export type PaymentsTab =
   | 'members-scan'
   | 'walkin-cash'
   | 'walkin-scan'
+  | 'walkin-promotion'
   | 'beverage-cash'
   | 'beverage-scan'
-  | 'pending-payments';
+  | 'pending-payments'
+  | 'current-stock'
+  | 'paid-to-staff'
+  | 'expenses';
 
-export type BeverageCategory = 'Water' | 'Drinks' | 'Proteins';
+export type BeverageCategory = 'Water' | 'Drinks' | 'Proteins' | 'Other';
+export type PromotionType = 'Review' | 'TikTok' | 'Instagram' | 'Free';
 
 export type MembersHubTab =
   | 'add-member'
@@ -82,6 +87,8 @@ export interface Member {
   monthlyFee: number;
   registrationFee: number;
   discountPercent: number;
+  profilePicture?: string;
+  note?: string;
   startDate: string; // YYYY-MM-DD
   renewalDate: string; // YYYY-MM-DD
   status: MembershipStatus;
@@ -101,6 +108,8 @@ export interface MemberFormInput {
   monthlyFee: number;
   registrationFee?: number;
   discountPercent?: number;
+  profilePicture?: string;
+  note?: string;
   startDate: string;
   renewalDate: string;
   status: MembershipStatus;
@@ -137,6 +146,7 @@ export interface WalkInCustomer {
   phone: string;
   paymentMethod: WalkInPaymentMethod;
   amount: number;
+  receiptDataUrl?: string;
   visitDate: string;
   createdAt: string;
   updatedAt: string;
@@ -147,7 +157,39 @@ export interface WalkInCustomerInput {
   phone: string;
   paymentMethod: WalkInPaymentMethod;
   amount: number;
+  receiptDataUrl?: string;
   visitDate: string;
+}
+
+export interface WalkInPromotion {
+  id: number;
+  customerName: string;
+  phone: string;
+  promotionType: PromotionType;
+  visitDate: string;
+  createdAt: string;
+}
+
+export interface WalkInPromotionInput {
+  customerName: string;
+  phone: string;
+  promotionType: PromotionType;
+  visitDate: string;
+}
+
+export interface StockItem {
+  id: number;
+  itemName: string;
+  category: string;
+  unitPrice: number;
+  currentStock: number;
+  monthStartStock: number;
+  monthKey: string;
+  isCustom: boolean;
+  soldOnDate?: number;
+  soldInMonth?: number;
+  monthEndStock?: number;
+  createdAt: string;
 }
 
 export interface MemberPayment {
@@ -159,6 +201,7 @@ export interface MemberPayment {
   paymentMethod: WalkInPaymentMethod;
   paymentDate: string;
   note: string;
+  receiptDataUrl?: string;
   createdAt: string;
 }
 
@@ -168,6 +211,9 @@ export interface MemberPaymentInput {
   paymentMethod: WalkInPaymentMethod;
   paymentDate: string;
   note?: string;
+  months?: number;
+  pendingAmount?: number;
+  receiptDataUrl?: string;
 }
 
 export interface BeverageSale {
@@ -177,6 +223,7 @@ export interface BeverageSale {
   quantity: number;
   amount: number;
   paymentMethod: WalkInPaymentMethod;
+  receiptDataUrl?: string;
   saleDate: string;
   createdAt: string;
 }
@@ -187,6 +234,7 @@ export interface BeverageSaleInput {
   quantity: number;
   amount: number;
   paymentMethod: WalkInPaymentMethod;
+  receiptDataUrl?: string;
   saleDate: string;
 }
 

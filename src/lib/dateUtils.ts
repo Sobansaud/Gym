@@ -133,11 +133,9 @@ export function getMonthLabel(year: number, monthIndex0: number): string {
 }
 
 export function formatWhatsAppPhone(rawPhone: string): string {
+  // Keep exact digits entered by admin/staff (do NOT force +92)
   const digits = rawPhone.replace(/\D/g, '');
   if (digits.startsWith('00')) return digits.slice(2);
-  if (digits.startsWith('0') && digits.length === 11) {
-    return `92${digits.slice(1)}`;
-  }
   return digits;
 }
 

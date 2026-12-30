@@ -82,10 +82,9 @@ export function AttendanceHubPage({
     members.forEach((m) => {
       const status = recordMap.get(m.memberId);
       if (status === 'Present') present++;
-      else if (status === 'Absent') absent++;
+      else absent++;
     });
-    const unmarked = Math.max(0, members.length - present - absent);
-    return { present, absent, unmarked };
+    return { present, absent, total: members.length };
   }, [members, recordMap]);
 
   const filteredMembers = useMemo(() => {
@@ -100,8 +99,7 @@ export function AttendanceHubPage({
       }
       const status = recordMap.get(m.memberId);
       if (filterMode === 'Present') return status === 'Present';
-      if (filterMode === 'Absent') return status === 'Absent';
-      if (filterMode === 'Unmarked') return !status;
+      if (filterMode === 'Absent') return status !== 'Present';
       return true;
     });
   }, [members, searchTerm, filterMode, recordMap]);
@@ -185,15 +183,15 @@ export function AttendanceHubPage({
           </p>
         </div>
         <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-slate-400">Absent · {formatDisplayDate(selectedDate)}</p>
+          <p className="text-xs text-slate-400">Absent / Unmarked · {formatDisplayDate(selectedDate)}</p>
           <p className="text-2xl font-bold text-red-400 font-mono tabular-nums sm:mt-1">
             {summary.absent}
           </p>
         </div>
         <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-slate-400">Unmarked</p>
-          <p className="text-2xl font-bold text-slate-300 font-mono tabular-nums sm:mt-1">
-            {summary.unmarked}
+          <p className="text-xs text-slate-400">Total Members</p>
+          <p className="text-2xl font-bold text-slate-200 font-mono tabular-nums sm:mt-1">
+            {summary.total}
           </p>
         </div>
       </div>
@@ -212,7 +210,7 @@ export function AttendanceHubPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {(['all', 'Present', 'Absent', 'Unmarked'] as const).map((mode) => (
+          {(['all', 'Present', 'Absent'] as const).map((mode) => (
             <button
               key={mode}
               type="button"
