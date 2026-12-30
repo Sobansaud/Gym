@@ -174,19 +174,18 @@ export async function ensureSchema(): Promise<void> {
   const existingStock = await pool.query('SELECT COUNT(*)::int AS cnt FROM stock_items');
   if (Number(existingStock.rows[0]?.cnt ?? 0) === 0) {
     const defaults = [
-      ['Water', 'Water', 2, 100, 100, monthKey, false],
-      ['Yellow Drink', 'Drinks', 7, 50, 50, monthKey, false],
-      ['Yellow Red', 'Drinks', 5, 50, 50, monthKey, false],
-      ['Yellow Orange', 'Drinks', 5, 50, 50, monthKey, false],
-      ['Black Yellow', 'Drinks', 5, 50, 50, monthKey, false],
-      ['Black Red', 'Drinks', 5, 50, 50, monthKey, false],
-      ['Whey Depot', 'Proteins', 5, 30, 30, monthKey, false],
+      ['Yellow', 'Drinks', 7, 0, 0, monthKey, false],
+      ['Yellow Red', 'Drinks', 5, 17, 17, monthKey, false],
+      ['Yellow Orange', 'Drinks', 5, 15, 15, monthKey, false],
+      ['Yellow Yellow', 'Drinks', 5, 10, 10, monthKey, false],
+      ['Black Red', 'Drinks', 5, 7, 7, monthKey, false],
+      ['Water', 'Water', 2, 10, 10, monthKey, false],
+      ['Whey Depot', 'Proteins', 5, 9, 9, monthKey, false],
       ['Coffee Blend', 'Proteins', 30, 20, 20, monthKey, false],
-      ['Creatine', 'Proteins', 190, 15, 15, monthKey, false],
-      ['ISO Ject', 'Proteins', 550, 10, 10, monthKey, false],
-      ['Carnigen', 'Proteins', 200, 15, 15, monthKey, false],
-      ['EVP', 'Proteins', 230, 10, 10, monthKey, false],
-      ['Shakers', 'Proteins', 25, 25, 25, monthKey, false],
+      ['Creatine', 'Proteins', 190, 1, 1, monthKey, false],
+      ['ISO Ject', 'Proteins', 550, 2, 2, monthKey, false],
+      ['Carnigen', 'Proteins', 200, 2, 2, monthKey, false],
+      ['EVP', 'Proteins', 230, 4, 4, monthKey, false],
     ];
     for (const d of defaults) {
       await pool.query(
