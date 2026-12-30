@@ -264,10 +264,10 @@ export function MembersDirectoryPage({
                 return (
                   <div
                     key={member.memberId}
-                    className={`gym-card rounded-xl p-5 flex flex-col justify-between gap-4 transition-colors ${
+                    className={`rounded-xl p-5 flex flex-col justify-between gap-4 transition-all ${
                       isNewSignup
-                        ? 'border border-sky-400/50 bg-sky-500/[0.06]'
-                        : 'hover:border-white/20'
+                        ? 'border-2 border-amber-400/80 bg-gradient-to-br from-amber-500/20 via-amber-400/10 to-orange-500/10 shadow-lg shadow-amber-500/15'
+                        : 'gym-card hover:border-white/20'
                     }`}
                   >
                     <div className="space-y-3">
@@ -290,12 +290,12 @@ export function MembersDirectoryPage({
                                 {member.memberId}
                               </span>
                               {isNewSignup && (
-                                <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide rounded bg-sky-500/20 text-sky-300 border border-sky-400/35">
+                                <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-amber-400 text-zinc-950 shadow-sm">
                                   New
                                 </span>
                               )}
                             </div>
-                            <h3 className="text-base font-bold text-white truncate">
+                            <h3 className={`text-base font-bold truncate ${isNewSignup ? 'text-amber-200' : 'text-white'}`}>
                               {displayName}
                             </h3>
                           </div>

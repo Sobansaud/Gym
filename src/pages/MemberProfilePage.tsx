@@ -152,7 +152,7 @@ export function MemberProfilePage({
           </div>
         </div>
 
-        {!(role === 'staff' && effectiveStatus === 'Expired') && (
+        {(role === 'admin' || effectiveStatus !== 'Expired') && (
           <div className="flex items-center gap-2.5 self-start sm:self-auto">
             <button
               type="button"
@@ -162,14 +162,16 @@ export function MemberProfilePage({
               <Pencil className="w-4 h-4" />
               <span>Edit Member</span>
             </button>
-            <button
-              type="button"
-              onClick={() => onDeleteRequest(member)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" />
-              <span>Delete Member</span>
-            </button>
+            {role === 'admin' && (
+              <button
+                type="button"
+                onClick={() => onDeleteRequest(member)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete Member</span>
+              </button>
+            )}
           </div>
         )}
       </div>
