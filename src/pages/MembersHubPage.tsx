@@ -94,12 +94,6 @@ export function MembersHubPage({
       icon: Pencil,
       badge: members.length,
     },
-    {
-      id: 'expired-members',
-      label: 'Expired Members',
-      icon: AlertTriangle,
-      badge: expiredMembers.length,
-    },
   ];
 
   const handleEditClick = (member: Member) => {
