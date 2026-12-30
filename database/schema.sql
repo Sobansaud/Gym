@@ -105,3 +105,15 @@ CREATE TABLE IF NOT EXISTS expenses (
 );
 
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
+
+CREATE TABLE IF NOT EXISTS pending_payments (
+  id SERIAL PRIMARY KEY,
+  member_id VARCHAR(32) NOT NULL REFERENCES members(member_id) ON DELETE CASCADE,
+  pending_amount INTEGER NOT NULL CHECK (pending_amount >= 0),
+  note VARCHAR(200) NOT NULL DEFAULT '',
+  payment_method VARCHAR(16) NOT NULL DEFAULT 'Cash' CHECK (payment_method IN ('Cash', 'Scan')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_payments_member ON pending_payments(member_id);

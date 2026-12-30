@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Banknote,
   CalendarDays,
+  CheckCircle2,
+  Clock,
   CupSoda,
   Droplets,
   Dumbbell,
@@ -24,9 +26,12 @@ import {
   createWalkInCustomer,
   deleteBeverageSale,
   deleteMemberPayment,
+  deletePendingPayment,
   deleteWalkInCustomer,
+  payPendingPayment,
   subscribeBeverageSales,
   subscribeMemberPayments,
+  subscribePendingPayments,
   subscribeWalkIns,
   updateBeverageSale,
   updateMemberPayment,
@@ -38,6 +43,7 @@ import {
   Member,
   MemberPayment,
   PaymentsTab,
+  PendingPayment,
   UserRole,
   WalkInCustomer,
 } from '../types/gym';
@@ -76,7 +82,13 @@ export function PaymentsPage({
   const [memberPayments, setMemberPayments] = useState<MemberPayment[]>([]);
   const [walkIns, setWalkIns] = useState<WalkInCustomer[]>([]);
   const [beverageSales, setBeverageSales] = useState<BeverageSale[]>([]);
+  const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // Pay Pending modal state
+  const [payTarget, setPayTarget] = useState<PendingPayment | null>(null);
+  const [customPayAmount, setCustomPayAmount] = useState<string>('');
+  const [payingPending, setPayingPending] = useState<boolean>(false);
 
   // Beverage sub-option: Water | Drinks | Proteins
   const [bevCategory, setBevCategory] = useState<BeverageCategory>('Water');
@@ -144,10 +156,20 @@ export function PaymentsPage({
       }
     );
 
+    const unsubPending = subscribePendingPayments(
+      (items) => {
+        setPendingPayments(items);
+      },
+      (err) => {
+        onNotify('error', 'Failed to load pending payments', err.message);
+      }
+    );
+
     return () => {
       unsubPayments();
       unsubWalkIns();
       unsubBev();
+      unsubPending();
     };
   }, [effectiveDate, onNotify]);
 
@@ -196,6 +218,7 @@ export function PaymentsPage({
     const sumPayments = (arr: MemberPayment[]) => arr.reduce((s, p) => s + (p.amount || 0), 0);
     const sumWalkIns = (arr: WalkInCustomer[]) => arr.reduce((s, w) => s + (w.amount || 0), 0);
     const sumBev = (arr: BeverageSale[]) => arr.reduce((s, b) => s + (b.amount || 0), 0);
+    const sumPending = pendingPayments.reduce((s, p) => s + (p.pendingAmount || 0), 0);
 
     return {
       membersCash,
@@ -212,8 +235,9 @@ export function PaymentsPage({
       walkInScanTotal: sumWalkIns(walkInScan),
       bevCashSelectedTotal: sumBev(bevCashByCat[bevCategory]),
       bevScanSelectedTotal: sumBev(bevScanByCat[bevCategory]),
+      pendingTotal: sumPending,
     };
-  }, [memberPayments, walkIns, beverageSales, bevCategory]);
+  }, [memberPayments, walkIns, beverageSales, pendingPayments, bevCategory]);
 
   const activeTotalInfo = useMemo(() => {
     if (activeTab === 'members-cash') {
@@ -251,12 +275,19 @@ export function PaymentsPage({
         count: buckets.bevCashByCat[bevCategory].length,
       };
     }
+    if (activeTab === 'beverage-scan') {
+      return {
+        label: `Total ${bevCategory} Scan`,
+        amount: buckets.bevScanSelectedTotal,
+        count: buckets.bevScanByCat[bevCategory].length,
+      };
+    }
     return {
-      label: `Total ${bevCategory} Scan`,
-      amount: buckets.bevScanSelectedTotal,
-      count: buckets.bevScanByCat[bevCategory].length,
+      label: 'Total Pending Payment',
+      amount: buckets.pendingTotal,
+      count: pendingPayments.length,
     };
-  }, [activeTab, buckets, bevCategory]);
+  }, [activeTab, buckets, bevCategory, pendingPayments.length]);
 
   const handleSaveMemberPayment = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -426,6 +457,53 @@ export function PaymentsPage({
     }
   };
 
+  const handlePayPending = async (mode: 'full' | 'custom') => {
+    if (!payTarget) return;
+    const customAmt = Math.max(0, Math.round(Number(customPayAmount) || 0));
+    if (mode === 'custom' && customAmt <= 0) {
+      onNotify('error', 'Invalid Amount', 'Please enter a valid custom amount.');
+      return;
+    }
+
+    setPayingPending(true);
+    try {
+      const res = await payPendingPayment(payTarget.id, {
+        mode,
+        customAmount: mode === 'custom' ? customAmt : undefined,
+        paymentDate: effectiveDate,
+        paymentMethod: payTarget.paymentMethod,
+      });
+      if (res.cleared) {
+        onNotify(
+          'success',
+          'Pending Payment Cleared',
+          `${payTarget.fullName} paid ${formatPKR(res.paidAmount)} (${formatDisplayDate(effectiveDate)}).`
+        );
+      } else {
+        onNotify(
+          'success',
+          'Partial Pending Paid',
+          `${payTarget.fullName} paid ${formatPKR(res.paidAmount)}. Remaining pending: ${formatPKR(res.remainingAmount)}.`
+        );
+      }
+      setPayTarget(null);
+      setCustomPayAmount('');
+    } catch (err) {
+      onNotify('error', 'Payment Failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setPayingPending(false);
+    }
+  };
+
+  const handleDeletePending = async (id: number) => {
+    try {
+      await deletePendingPayment(id);
+      onNotify('info', 'Pending Removed', 'Pending payment entry deleted.');
+    } catch (err) {
+      onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const tabs: {
     id: PaymentsTab;
     label: string;
@@ -468,11 +546,18 @@ export function PaymentsPage({
       icon: CupSoda,
       count: buckets.bevScan.length,
     },
+    {
+      id: 'pending-payments',
+      label: 'Pending Payment',
+      icon: Clock,
+      count: pendingPayments.length,
+    },
   ];
 
   const isMemberTab = activeTab === 'members-cash' || activeTab === 'members-scan';
   const isWalkInTab = activeTab === 'walkin-cash' || activeTab === 'walkin-scan';
   const isBeverageTab = activeTab === 'beverage-cash' || activeTab === 'beverage-scan';
+  const isPendingTab = activeTab === 'pending-payments';
 
   const activeMemberList = activeTab === 'members-cash' ? buckets.membersCash : buckets.membersScan;
   const activeWalkInList = activeTab === 'walkin-cash' ? buckets.walkInCash : buckets.walkInScan;
@@ -1051,73 +1136,210 @@ export function PaymentsPage({
               })}
             </div>
           )
-        ) : activeBevList.length === 0 ? (
+        ) : isBeverageTab ? (
+          activeBevList.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <Droplets className="w-9 h-9 text-zinc-600 mx-auto" />
+              <p className="text-sm font-medium text-white">
+                No {bevCategory} {activeTab === 'beverage-scan' ? 'scan' : 'cash'} sales on{' '}
+                {formatDisplayDate(effectiveDate)}
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/8">
+              {activeBevList.map((b) => {
+                const editLocked = role === 'staff' && isOlderThan24Hours(b.createdAt);
+                return (
+                  <div
+                    key={b.id}
+                    className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+                  >
+                    <div className="flex flex-wrap items-center gap-3 min-w-0">
+                      <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
+                        {b.category}
+                      </span>
+                      <span className="text-sm font-semibold text-white">{b.itemName}</span>
+                      <span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-sm font-mono font-bold tabular-nums text-emerald-400">
+                        {formatPKR(b.amount)}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={editLocked}
+                        onClick={() => {
+                          setEditingBev(b);
+                          setBevCategory(b.category);
+                          setBevItemName(b.itemName);
+                          setBevQty(String(b.quantity));
+                          if (b.category === 'Drinks') {
+                            const unit = Math.round(b.amount / Math.max(1, b.quantity));
+                            setDrinkUnitPrice(unit === 7 ? 7 : 5);
+                          } else if (b.category === 'Proteins') {
+                            setProteinAmount(String(b.amount));
+                          }
+                        }}
+                        title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
+                        className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
+                        aria-label="Edit sale"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      {role === 'admin' && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteBevSale(b.id)}
+                          className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                          aria-label="Delete sale"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )
+        ) : isPendingTab && pendingPayments.length === 0 ? (
           <div className="p-10 text-center space-y-2">
-            <Droplets className="w-9 h-9 text-zinc-600 mx-auto" />
-            <p className="text-sm font-medium text-white">
-              No {bevCategory} {activeTab === 'beverage-scan' ? 'scan' : 'cash'} sales on{' '}
-              {formatDisplayDate(effectiveDate)}
+            <CheckCircle2 className="w-9 h-9 text-emerald-400 mx-auto" />
+            <p className="text-sm font-medium text-white">No pending payments</p>
+            <p className="text-xs text-zinc-400">
+              When adding a member payment with a note (e.g. 100 RM pending), it will appear here automatically.
             </p>
           </div>
         ) : (
           <div className="divide-y divide-white/8">
-            {activeBevList.map((b) => {
-              const editLocked = role === 'staff' && isOlderThan24Hours(b.createdAt);
-              return (
-                <div
-                  key={b.id}
-                  className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
-                >
-                  <div className="flex flex-wrap items-center gap-3 min-w-0">
+            {pendingPayments.map((pp) => (
+              <div
+                key={pp.id}
+                className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-white/[0.02]"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
-                      {b.category}
-                    </span>
-                    <span className="text-sm font-semibold text-white">{b.itemName}</span>
-                    <span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span>
-                  </div>
-
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="text-sm font-mono font-bold tabular-nums text-emerald-400">
-                      {formatPKR(b.amount)}
+                      {pp.memberId}
                     </span>
                     <button
                       type="button"
-                      disabled={editLocked}
-                      onClick={() => {
-                        setEditingBev(b);
-                        setBevCategory(b.category);
-                        setBevItemName(b.itemName);
-                        setBevQty(String(b.quantity));
-                        if (b.category === 'Drinks') {
-                          const unit = Math.round(b.amount / Math.max(1, b.quantity));
-                          setDrinkUnitPrice(unit === 7 ? 7 : 5);
-                        } else if (b.category === 'Proteins') {
-                          setProteinAmount(String(b.amount));
-                        }
-                      }}
-                      title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
-                      className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
-                      aria-label="Edit sale"
+                      onClick={() => onOpenMemberProfile(pp.memberId)}
+                      className="text-sm font-bold text-white hover:underline cursor-pointer"
                     >
-                      <Pencil className="w-4 h-4" />
+                      {pp.fullName}
                     </button>
-                    {role === 'admin' && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteBevSale(b.id)}
-                        className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
-                        aria-label="Delete sale"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+                    <span className="text-xs font-mono text-zinc-400">{pp.phone}</span>
                   </div>
+                  <p className="text-xs text-amber-300">Note: {pp.note || 'Pending balance'}</p>
                 </div>
-              );
-            })}
+
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <span className="text-sm font-mono font-bold tabular-nums text-amber-300 mr-1">
+                    {formatPKR(pp.pendingAmount)}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayTarget(pp);
+                      setCustomPayAmount(String(pp.pendingAmount));
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 text-white rounded-lg shadow-md shadow-blue-600/20 transition-all cursor-pointer"
+                  >
+                    <Wallet className="w-3.5 h-3.5" />
+                    <span>Pay</span>
+                  </button>
+                  {role === 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeletePending(pp.id)}
+                      className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                      aria-label="Delete pending payment"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </div>
+
+      {/* Pending Payment Modal: Paid Full or Custom Amount */}
+      {payTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md gym-card rounded-2xl p-6 space-y-5 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">
+                  Pay Pending Balance
+                </h3>
+                <p className="text-xs text-zinc-400 mt-0.5">
+                  {payTarget.fullName} ({payTarget.memberId}) · Pending:{' '}
+                  <span className="text-amber-300 font-mono font-bold">
+                    {formatPKR(payTarget.pendingAmount)}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPayTarget(null)}
+                className="p-1.5 text-zinc-400 hover:text-white rounded-lg cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              {/* Option 1: Paid Full */}
+              <button
+                type="button"
+                disabled={payingPending}
+                onClick={() => handlePayPending('full')}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-3 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 text-sm font-bold rounded-xl transition-colors cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>Paid Full ({formatPKR(payTarget.pendingAmount)})</span>
+              </button>
+
+              <div className="relative flex items-center py-1">
+                <div className="flex-grow border-t border-white/10" />
+                <span className="px-3 text-[11px] uppercase tracking-wider text-zinc-400">
+                  Or Custom Amount
+                </span>
+                <div className="flex-grow border-t border-white/10" />
+              </div>
+
+              {/* Option 2: Custom Amount */}
+              <div className="flex items-center gap-2.5">
+                <input
+                  type="number"
+                  min={1}
+                  max={payTarget.pendingAmount > 0 ? payTarget.pendingAmount : undefined}
+                  value={customPayAmount}
+                  onChange={(e) => setCustomPayAmount(e.target.value)}
+                  placeholder="Enter RM amount"
+                  className="flex-1 px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                />
+                <button
+                  type="button"
+                  disabled={payingPending}
+                  onClick={() => handlePayPending('custom')}
+                  className="px-4 py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 disabled:opacity-50 text-white text-xs font-semibold rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  Pay Custom
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -661,11 +661,12 @@ app.get('/api/member-payments', async (req, res) => {
 
 // Record a member payment (and auto-renew member to next month)
 app.post('/api/member-payments', async (req, res) => {
-  const { memberId, amount, paymentMethod, paymentDate, note = '' } = req.body;
+  const { memberId, amount, paymentMethod, paymentDate, note = '', pendingAmount } = req.body;
   const id = String(memberId || '').trim();
   const amt = Math.max(0, Math.round(Number(amount) || 0));
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
   const date = paymentDate || new Date().toISOString().slice(0, 10);
+  const trimmedNote = String(note || '').trim().slice(0, 200);
 
   if (!id) {
     res.status(400).json({ error: 'Member ID is required.' });
@@ -677,7 +678,7 @@ app.post('/api/member-payments', async (req, res) => {
     await client.query('BEGIN');
 
     const memRes = await client.query(
-      'SELECT renewal_date FROM members WHERE member_id = $1',
+      'SELECT renewal_date, monthly_fee FROM members WHERE member_id = $1',
       [id]
     );
     if (!memRes.rowCount) {
@@ -687,25 +688,47 @@ app.post('/api/member-payments', async (req, res) => {
     }
 
     const currentRenewal = String(memRes.rows[0].renewal_date || date);
+    const memberFee = Number(memRes.rows[0].monthly_fee || 0);
     const baseDate = currentRenewal > date ? currentRenewal : date;
     const nextRenewal = addOneMonthStr(baseDate);
 
     await client.query(
       `UPDATE members SET
         renewal_date = $2,
-        monthly_fee = $3,
         status = 'Active',
         updated_at = NOW()
       WHERE member_id = $1`,
-      [id, nextRenewal, amt]
+      [id, nextRenewal]
     );
 
     const inserted = await client.query(
       `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id`,
-      [id, amt, method, date, String(note).slice(0, 200) || `Renewed until ${nextRenewal}`]
+      [id, amt, method, date, trimmedNote || `Renewed until ${nextRenewal}`]
     );
+
+    // If note is written or pendingAmount > 0, record in pending_payments
+    let resolvedPending = Number.isFinite(Number(pendingAmount))
+      ? Math.max(0, Math.round(Number(pendingAmount)))
+      : 0;
+    if (resolvedPending === 0 && trimmedNote) {
+      const numMatch = trimmedNote.match(/\d+/);
+      if (numMatch) {
+        resolvedPending = Math.max(0, Number(numMatch[0]));
+      } else if (memberFee > amt) {
+        resolvedPending = memberFee - amt;
+      }
+    }
+
+    if (trimmedNote || resolvedPending > 0) {
+      await client.query(
+        `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
+         VALUES ($1, $2, $3, $4)`,
+        [id, resolvedPending, trimmedNote || `${resolvedPending} RM pending`, method]
+      );
+    }
+
     const full = await client.query(
       `SELECT mp.*, m.full_name, m.phone
        FROM member_payments mp
@@ -763,6 +786,132 @@ app.delete('/api/member-payments/:id', async (req, res) => {
     const result = await pool.query('DELETE FROM member_payments WHERE id = $1', [id]);
     if (!result.rowCount) {
       res.status(404).json({ error: 'Payment record not found.' });
+      return;
+    }
+    res.json({ deleted: true });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+function mapPendingPaymentRow(row: Record<string, unknown>) {
+  return {
+    id: Number(row.id),
+    memberId: row.member_id as string,
+    fullName: (row.full_name as string) || '',
+    phone: (row.phone as string) || '',
+    pendingAmount: Number(row.pending_amount ?? 0),
+    note: (row.note as string) || '',
+    paymentMethod: (row.payment_method as 'Cash' | 'Scan') || 'Cash',
+    createdAt: new Date(row.created_at as string).toISOString(),
+    updatedAt: new Date(row.updated_at as string).toISOString(),
+  };
+}
+
+// List all pending payments
+app.get('/api/pending-payments', async (_req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT pp.*, m.full_name, m.phone
+       FROM pending_payments pp
+       JOIN members m ON m.member_id = pp.member_id
+       ORDER BY pp.created_at DESC`
+    );
+    res.json(result.rows.map(mapPendingPaymentRow));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Pay pending payment (Paid Full or Custom amount)
+app.post('/api/pending-payments/:id/pay', async (req, res) => {
+  const id = Number(req.params.id);
+  const { mode = 'full', customAmount, paymentDate, paymentMethod } = req.body;
+  const date = paymentDate || new Date().toISOString().slice(0, 10);
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const cur = await client.query(
+      'SELECT * FROM pending_payments WHERE id = $1',
+      [id]
+    );
+    if (!cur.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Pending payment record not found.' });
+      return;
+    }
+
+    const row = cur.rows[0];
+    const currentPending = Number(row.pending_amount ?? 0);
+    const method = paymentMethod === 'Scan' ? 'Scan' : (row.payment_method === 'Scan' ? 'Scan' : 'Cash');
+
+    let payAmt = currentPending;
+    if (mode === 'custom') {
+      const requested = Math.max(0, Math.round(Number(customAmount) || 0));
+      if (requested <= 0) {
+        await client.query('ROLLBACK');
+        res.status(400).json({ error: 'Custom amount must be greater than 0.' });
+        return;
+      }
+      payAmt = currentPending > 0 ? Math.min(currentPending, requested) : requested;
+    }
+
+    if (payAmt > 0) {
+      await client.query(
+        `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [
+          row.member_id,
+          payAmt,
+          method,
+          date,
+          mode === 'full'
+            ? `Pending Cleared (${row.note || 'Full'})`
+            : `Partial Pending Paid (${payAmt} RM)`,
+        ]
+      );
+    }
+
+    const remaining = Math.max(0, currentPending - payAmt);
+    if (mode === 'full' || remaining <= 0) {
+      await client.query('DELETE FROM pending_payments WHERE id = $1', [id]);
+      await client.query('COMMIT');
+      res.json({ cleared: true, paidAmount: payAmt, remainingAmount: 0 });
+    } else {
+      const updated = await client.query(
+        `UPDATE pending_payments SET
+          pending_amount = $2,
+          note = $3,
+          updated_at = NOW()
+         WHERE id = $1
+         RETURNING *`,
+        [id, remaining, `${remaining} RM pending`]
+      );
+      await client.query('COMMIT');
+      res.json({
+        cleared: false,
+        paidAmount: payAmt,
+        remainingAmount: remaining,
+        record: updated.rows[0],
+      });
+    }
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
+// Delete pending payment
+app.delete('/api/pending-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    const result = await pool.query('DELETE FROM pending_payments WHERE id = $1', [id]);
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Pending payment not found.' });
       return;
     }
     res.json({ deleted: true });

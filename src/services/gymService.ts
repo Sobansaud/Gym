@@ -11,6 +11,7 @@ import {
   MemberFormInput,
   MemberPayment,
   MemberPaymentInput,
+  PendingPayment,
   REGEX_PATTERNS,
   StaffPayment,
   StaffPaymentInput,
@@ -25,6 +26,7 @@ const attendanceListeners = new Set<Listener>();
 const walkInListeners = new Set<Listener>();
 const paymentListeners = new Set<Listener>();
 const beverageListeners = new Set<Listener>();
+const pendingListeners = new Set<Listener>();
 
 function emitMembersChanged() {
   memberListeners.forEach((cb) => cb());
@@ -44,6 +46,10 @@ function emitPaymentsChanged() {
 
 function emitBeverageChanged() {
   beverageListeners.forEach((cb) => cb());
+}
+
+function emitPendingChanged() {
+  pendingListeners.forEach((cb) => cb());
 }
 
 export function cleanUserErrorMessage(message: string): string {
@@ -481,6 +487,7 @@ export async function createMemberPayment(
   });
   emitPaymentsChanged();
   emitMembersChanged();
+  emitPendingChanged();
   return created;
 }
 
@@ -602,6 +609,61 @@ export async function deleteExpense(id: number): Promise<void> {
   await apiJson<{ deleted: boolean }>(`/api/expenses/${id}`, {
     method: 'DELETE',
   });
+}
+
+export function subscribePendingPayments(
+  onData: (items: PendingPayment[]) => void,
+  onError: (err: Error) => void
+): () => void {
+  let active = true;
+
+  const load = async () => {
+    try {
+      const data = await apiJson<PendingPayment[]>('/api/pending-payments');
+      if (active) onData(data);
+    } catch (err) {
+      if (active) onError(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  load();
+  const listener = () => {
+    load();
+  };
+  pendingListeners.add(listener);
+
+  return () => {
+    active = false;
+    pendingListeners.delete(listener);
+  };
+}
+
+export async function payPendingPayment(
+  id: number,
+  payload: {
+    mode: 'full' | 'custom';
+    customAmount?: number;
+    paymentDate: string;
+    paymentMethod?: 'Cash' | 'Scan';
+  }
+): Promise<{ cleared: boolean; paidAmount: number; remainingAmount: number }> {
+  const res = await apiJson<{ cleared: boolean; paidAmount: number; remainingAmount: number }>(
+    `/api/pending-payments/${id}/pay`,
+    {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }
+  );
+  emitPendingChanged();
+  emitPaymentsChanged();
+  return res;
+}
+
+export async function deletePendingPayment(id: number): Promise<void> {
+  await apiJson<{ deleted: boolean }>(`/api/pending-payments/${id}`, {
+    method: 'DELETE',
+  });
+  emitPendingChanged();
 }
 
 export async function createStaffPayment(

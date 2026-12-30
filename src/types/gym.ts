@@ -24,7 +24,8 @@ export type PaymentsTab =
   | 'walkin-cash'
   | 'walkin-scan'
   | 'beverage-cash'
-  | 'beverage-scan';
+  | 'beverage-scan'
+  | 'pending-payments';
 
 export type BeverageCategory = 'Water' | 'Drinks' | 'Proteins';
 
@@ -203,6 +204,18 @@ export interface StaffPaymentInput {
   phone: string;
   amount: number;
   paymentDate: string;
+}
+
+export interface PendingPayment {
+  id: number;
+  memberId: string;
+  fullName: string;
+  phone: string;
+  pendingAmount: number;
+  note: string;
+  paymentMethod: WalkInPaymentMethod;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ExpenseRecord {
