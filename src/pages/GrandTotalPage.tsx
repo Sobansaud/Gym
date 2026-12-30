@@ -153,7 +153,8 @@ export function GrandTotalPage({
     const totalCashAll = cashMembershipWalkIn + bevCashSum;
     const totalScanAll = scanMembershipWalkIn + bevScanSum;
     const grandTotal = totalCashAll + totalScanAll;
-    const afterPaidToStaff = grandTotal - staffPaidSum;
+    const cashAfterDeductions = totalCashAll - staffPaidSum - expensesSum;
+    const afterPaidToStaff = cashAfterDeductions + totalScanAll;
 
     return {
       memberCash,
@@ -184,6 +185,7 @@ export function GrandTotalPage({
       totalCashAll,
       totalScanAll,
       grandTotal,
+      cashAfterDeductions,
       afterPaidToStaff,
     };
   }, [data, yesterdayStaff]);
@@ -1169,9 +1171,35 @@ export function GrandTotalPage({
                     <UserMinus className="w-4 h-4" />
                   </div>
                 </div>
+
+                <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-orange-300">Yesterday Staff Pay</p>
+                    <p className="text-xl font-bold font-mono text-orange-300">
+                      {formatPKR(totals.yesterdayStaffSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                </div>
+
+                <div className="gym-card rounded-2xl p-5 border border-rose-500/30 bg-rose-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-rose-300">Expenses</p>
+                    <p className="text-xl font-bold font-mono text-rose-400">
+                      {formatPKR(totals.expensesSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">{totals.expenses.length} expenses</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 flex items-center justify-center shrink-0">
+                    <Receipt className="w-4 h-4" />
+                  </div>
+                </div>
               </div>
 
-              {/* Overall Grand Total Banner + After Paid to Staff */}
+              {/* Overall Grand Total Banner + After Paid to Staff & Expenses */}
               <div className="gym-card rounded-xl p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
@@ -1189,18 +1217,22 @@ export function GrandTotalPage({
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-blue-400/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="pt-4 border-t border-blue-400/15 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <p className="text-xs uppercase tracking-wider text-zinc-400">
-                      After Paid to Staff
+                      After Paid to Staff &amp; Expenses
                     </p>
-                    <p className="text-xs text-zinc-500">
-                      {formatPKR(totals.grandTotal)} − {formatPKR(totals.staffPaidSum)}
+                    <p className="text-2xl font-bold font-mono text-emerald-400 mt-1">
+                      {formatPKR(totals.afterPaidToStaff)}
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-0.5">
+                      Cash ({formatPKR(totals.totalCashAll)} − {formatPKR(totals.staffPaidSum)} Staff − {formatPKR(totals.expensesSum)} Expenses) + Scan ({formatPKR(totals.totalScanAll)})
                     </p>
                   </div>
-                  <p className="text-2xl font-bold font-mono text-emerald-400">
-                    {formatPKR(totals.afterPaidToStaff)}
-                  </p>
+                  <div className="text-xs font-mono text-zinc-300 space-y-1">
+                    <div>Cash: {formatPKR(totals.cashAfterDeductions)}</div>
+                    <div>Scan: {formatPKR(totals.totalScanAll)}</div>
+                  </div>
                 </div>
               </div>
             </div>

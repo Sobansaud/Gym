@@ -371,11 +371,11 @@ app.put('/api/members/:memberId/card', async (req, res) => {
   }
 });
 
-function addOneMonthStr(dateStr: string): string {
+function addMonthsStr(dateStr: string, months: number): string {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(y, (m || 1) - 1, d || 1);
   const targetDay = dt.getDate();
-  dt.setMonth(dt.getMonth() + 1);
+  dt.setMonth(dt.getMonth() + months);
   if (dt.getDate() !== targetDay) {
     dt.setDate(0);
   }
@@ -383,6 +383,10 @@ function addOneMonthStr(dateStr: string): string {
   const mm = String(dt.getMonth() + 1).padStart(2, '0');
   const dd = String(dt.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
+}
+
+function addOneMonthStr(dateStr: string): string {
+  return addMonthsStr(dateStr, 1);
 }
 
 // Mark member expired (moves to Expired Members list)
@@ -756,12 +760,9 @@ app.post('/api/member-payments', async (req, res) => {
       return;
     }
 
-    const currentRenewal = String(memRes.rows[0].renewal_date || date);
     const memberFee = Number(memRes.rows[0].monthly_fee || 0);
-    let nextRenewal = currentRenewal > date ? currentRenewal : date;
-    for (let i = 0; i < monthsCount; i++) {
-      nextRenewal = addOneMonthStr(nextRenewal);
-    }
+    // Calculate renewal directly from payment date (e.g. 30 Dec + 1 mo = 30 Jan, 30 Dec + 3 mo = 30 Mar)
+    const nextRenewal = addMonthsStr(date, monthsCount);
 
     await client.query(
       `UPDATE members SET
@@ -1027,15 +1028,27 @@ app.get('/api/beverage-sales', async (req, res) => {
   }
 });
 
-// Add beverage / protein / custom sale (and decrement stock_items)
+// Add beverage / protein / custom sale (and decrement stock_items + optional pending payment for Protein)
 app.post('/api/beverage-sales', async (req, res) => {
-  const { category, itemName = '', quantity = 1, amount, paymentMethod, saleDate, receiptDataUrl = '' } = req.body;
+  const {
+    category,
+    itemName = '',
+    quantity = 1,
+    amount,
+    paymentMethod,
+    saleDate,
+    receiptDataUrl = '',
+    note = '',
+    memberId = '',
+  } = req.body;
   const validCat = String(category || 'Water');
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
   const qty = Math.max(1, Math.round(Number(quantity) || 1));
   const amt = Math.max(0, Math.round(Number(amount) || 0));
   const date = saleDate || new Date().toISOString().slice(0, 10);
   const label = String(itemName || '').trim() || validCat;
+  const trimmedNote = String(note || '').trim().slice(0, 200);
+  const targetMemberId = String(memberId || '').trim();
 
   const client = await pool.connect();
   try {
@@ -1053,6 +1066,17 @@ app.post('/api/beverage-sales', async (req, res) => {
        WHERE LOWER(item_name) = LOWER($1)`,
       [label, qty]
     );
+
+    // If Protein sale has a note and a member is selected, record in pending_payments
+    if (validCat === 'Proteins' && trimmedNote && targetMemberId) {
+      const numMatch = trimmedNote.match(/\d+/);
+      const pendingAmt = numMatch ? Math.max(0, Number(numMatch[0])) : 0;
+      await client.query(
+        `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
+         VALUES ($1, $2, $3, $4)`,
+        [targetMemberId, pendingAmt, `[${label}] ${trimmedNote}`, method]
+      );
+    }
 
     await client.query('COMMIT');
     res.status(201).json(mapBeverageRow(result.rows[0]));

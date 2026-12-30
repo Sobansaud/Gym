@@ -64,6 +64,7 @@ export function AddEditMemberPage({
   );
   const [note, setNote] = useState<string>(memberToEdit?.note || '');
   const [startDate, setStartDate] = useState<string>(memberToEdit?.startDate || today);
+  const [durationMonths, setDurationMonths] = useState<number>(1);
   const [renewalDate, setRenewalDate] = useState<string>(
     memberToEdit?.renewalDate || addMonthsToDateStr(today, 1)
   );
@@ -72,7 +73,7 @@ export function AddEditMemberPage({
   const parsedMonthlyFee = Math.max(0, Math.round(Number(monthlyFee) || 0));
   const parsedRegFee = Math.max(0, Math.round(Number(registrationFee) || 0));
   const parsedDiscountAmt = Math.max(0, Math.round(Number(discountAmount) || 0));
-  const discountedFirstMonth = Math.max(0, parsedMonthlyFee - parsedDiscountAmt);
+  const discountedFirstMonth = Math.max(0, parsedMonthlyFee * durationMonths - parsedDiscountAmt);
   const firstMonthTotal = discountedFirstMonth + parsedRegFee;
 
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -138,7 +139,17 @@ export function AddEditMemberPage({
   const handleStartDateChange = (nextStart: string) => {
     const resolvedStart = nextStart || today;
     setStartDate(resolvedStart);
-    const nextRenewal = addMonthsToDateStr(resolvedStart, 1);
+    const nextRenewal = addMonthsToDateStr(resolvedStart, durationMonths);
+    setRenewalDate(nextRenewal);
+    if (status !== 'Inactive') {
+      setStatus(calculateStatusFromRenewal(nextRenewal));
+    }
+  };
+
+  const handleDurationChange = (months: number) => {
+    setDurationMonths(months);
+    const baseStart = startDate || today;
+    const nextRenewal = addMonthsToDateStr(baseStart, months);
     setRenewalDate(nextRenewal);
     if (status !== 'Inactive') {
       setStatus(calculateStatusFromRenewal(nextRenewal));
@@ -167,7 +178,7 @@ export function AddEditMemberPage({
       profilePicture,
       note: note.trim(),
       startDate: startDate || today,
-      renewalDate: addMonthsToDateStr(startDate || today, 1),
+      renewalDate: mode === 'edit' && memberToEdit ? renewalDate : addMonthsToDateStr(startDate || today, durationMonths),
       status,
       imageDataUrl: newImageDataUrl,
       thumbDataUrl: newThumbDataUrl,
@@ -359,7 +370,7 @@ export function AddEditMemberPage({
           {/* Optional Start Date */}
           <div>
             <label htmlFor="startDate" className="block text-xs font-medium text-slate-300 mb-1.5">
-              Start Date <span className="text-zinc-500">(Optional, auto-sets next month renewal)</span>
+              Start Date <span className="text-zinc-500">(Optional, auto-sets renewal)</span>
             </label>
             <input
               id="startDate"
@@ -368,6 +379,24 @@ export function AddEditMemberPage({
               onChange={(e) => handleStartDateChange(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
             />
+          </div>
+
+          {/* Optional Duration (Months) */}
+          <div>
+            <label htmlFor="durationMonths" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Membership Duration <span className="text-zinc-500">(Optional, sets renewal date)</span>
+            </label>
+            <select
+              id="durationMonths"
+              value={durationMonths}
+              onChange={(e) => handleDurationChange(Number(e.target.value))}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+            >
+              <option value={1}>1 Month</option>
+              <option value={3}>3 Months</option>
+              <option value={6}>6 Months</option>
+              <option value={12}>12 Months</option>
+            </select>
           </div>
 
           {/* Optional Member Profile Picture */}
@@ -423,19 +452,21 @@ export function AddEditMemberPage({
         {/* First Month vs Next Month Fee Summary */}
         <div className="p-4 rounded-xl bg-[#060B18] border border-blue-400/15 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
           <div>
-            <p className="text-zinc-400">1st Month Total (Fee − {parsedDiscountAmt} RM + {parsedRegFee} RM Reg)</p>
+            <p className="text-zinc-400">
+              {durationMonths === 1 ? '1st Month' : `${durationMonths} Months`} Total (Fee − {parsedDiscountAmt} RM + {parsedRegFee} RM Reg)
+            </p>
             <p className="text-base font-bold font-mono text-emerald-400 mt-0.5">
               {firstMonthTotal.toLocaleString('en-US')} RM
             </p>
           </div>
           <div>
-            <p className="text-zinc-400">Next Month Renewal Fee</p>
+            <p className="text-zinc-400">Next Monthly Renewal Fee</p>
             <p className="text-base font-bold font-mono text-white mt-0.5">
               {parsedMonthlyFee.toLocaleString('en-US')} RM
             </p>
           </div>
           <div>
-            <p className="text-zinc-400">Next Month Renewal Date</p>
+            <p className="text-zinc-400">Renewal Date ({durationMonths} {durationMonths === 1 ? 'Month' : 'Months'})</p>
             <p className="text-base font-bold font-mono text-zinc-200 mt-0.5">
               {renewalDate}
             </p>

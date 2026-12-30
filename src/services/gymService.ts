@@ -551,6 +551,9 @@ export async function createBeverageSale(
     body: JSON.stringify(input),
   });
   emitBeverageChanged();
+  if (input.note && input.memberId) {
+    emitPendingChanged();
+  }
   return created;
 }
 

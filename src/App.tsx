@@ -27,6 +27,7 @@ import {
   NavSection,
   PaymentDateTab,
   PaymentsTab,
+  StockTab,
   ToastMessage,
   UserRole,
 } from './types/gym';
@@ -40,6 +41,7 @@ import { AttendanceSectionPage } from './pages/AttendanceSectionPage';
 import { PaymentsPage } from './pages/PaymentsPage';
 import { PaymentDatePage } from './pages/PaymentDatePage';
 import { GrandTotalPage } from './pages/GrandTotalPage';
+import { StockPage } from './pages/StockPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 
 const DEFAULT_EXPIRING_SOON_DAYS = 7;
@@ -72,6 +74,7 @@ function GymManagementShell({
   const [paymentsTab, setPaymentsTab] = useState<PaymentsTab>('members-cash');
   const [paymentDateTab, setPaymentDateTab] = useState<PaymentDateTab>('tomorrow');
   const [grandTotalTab, setGrandTotalTab] = useState<GrandTotalTab>('cash-membership-walkin');
+  const [stockTab, setStockTab] = useState<StockTab>('current-stock');
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [memberToEdit, setMemberToEdit] = useState<Member | null>(null);
@@ -200,6 +203,7 @@ function GymManagementShell({
     'payments-section': 'Payments',
     'payment-date-section': 'Membership Date',
     'grand-total-section': 'Grand Total',
+    'stock-section': 'Stock',
     'member-profile': 'Member Profile & Calendar',
   };
 
@@ -331,8 +335,18 @@ function GymManagementShell({
             />
           )}
 
+          {activeNav === 'stock-section' && (
+            <StockPage
+              role={role}
+              activeTab={stockTab}
+              onTabChange={setStockTab}
+              onNotify={notify}
+            />
+          )}
+
           {activeNav === 'member-profile' && (
             <MemberProfilePage
+              role={role}
               member={selectedMember}
               expiringSoonDays={DEFAULT_EXPIRING_SOON_DAYS}
               adminUid={role}

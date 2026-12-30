@@ -19,8 +19,10 @@ import {
   formatDisplayDate,
   formatPKR,
   getDaysUntil,
+  getMemberDisplayName,
   getTodayStr,
   isExpiringSoon,
+  isNewMemberActive,
   isWhatsAppOnCooldown,
 } from '../lib/dateUtils';
 import { Member, MembersDirectoryTab } from '../types/gym';
@@ -254,9 +256,8 @@ export function MembersDirectoryPage({
                 const eff = computeEffectiveStatus(member.renewalDate, member.status, todayStr);
                 const daysLeft = getDaysUntil(member.renewalDate, todayStr);
                 const expSoon = isExpiringSoon(member.renewalDate, eff, expiringSoonDays, todayStr);
-                const isNewSignup =
-                  member.startDate.slice(0, 7) === todayStr.slice(0, 7) ||
-                  member.fullName.toLowerCase().startsWith('new ');
+                const isNewSignup = isNewMemberActive(member.startDate, member.fullName, todayStr);
+                const displayName = getMemberDisplayName(member.fullName, member.startDate, todayStr);
                 const avatarSrc =
                   member.profilePicture || (member.hasIdCard ? member.idCardThumb : '');
 
@@ -275,7 +276,7 @@ export function MembersDirectoryPage({
                           {avatarSrc ? (
                             <img
                               src={avatarSrc}
-                              alt={member.fullName}
+                              alt={displayName}
                               className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
                             />
                           ) : (
@@ -295,7 +296,7 @@ export function MembersDirectoryPage({
                               )}
                             </div>
                             <h3 className="text-base font-bold text-white truncate">
-                              {member.fullName}
+                              {displayName}
                             </h3>
                           </div>
                         </div>

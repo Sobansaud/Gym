@@ -19,11 +19,12 @@ import {
 } from '../lib/dateUtils';
 import { compressIdCardImage } from '../lib/imageUtils';
 import { getMemberCard, uploadOrReplaceMemberCard } from '../services/gymService';
-import { Member } from '../types/gym';
+import { Member, UserRole } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
 import { MemberAttendanceCalendar } from '../components/MemberAttendanceCalendar';
 
 interface MemberProfilePageProps {
+  role?: UserRole;
   member: Member | undefined;
   expiringSoonDays: number;
   adminUid: string;
@@ -34,6 +35,7 @@ interface MemberProfilePageProps {
 }
 
 export function MemberProfilePage({
+  role = 'admin',
   member,
   expiringSoonDays,
   adminUid,
@@ -150,24 +152,26 @@ export function MemberProfilePage({
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => onEdit(member)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E293B] hover:bg-[#273549] border border-blue-400/15 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Pencil className="w-4 h-4" />
-            <span>Edit Member</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteRequest(member)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Delete Member</span>
-          </button>
-        </div>
+        {!(role === 'staff' && effectiveStatus === 'Expired') && (
+          <div className="flex items-center gap-2.5 self-start sm:self-auto">
+            <button
+              type="button"
+              onClick={() => onEdit(member)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1E293B] hover:bg-[#273549] border border-blue-400/15 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Pencil className="w-4 h-4" />
+              <span>Edit Member</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onDeleteRequest(member)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-red-400 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>Delete Member</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Member Info + ID Card Image */}

@@ -6,11 +6,9 @@ import {
   Clock,
   CupSoda,
   Droplets,
-  Dumbbell,
   Gift,
   ImagePlus,
   Loader2,
-  Package,
   Pencil,
   Phone,
   Plus,
@@ -32,15 +30,12 @@ import {
   createExpense,
   createMemberPayment,
   createStaffPayment,
-  createStockItem,
   createWalkInCustomer,
   createWalkInPromotion,
   deleteBeverageSale,
   deleteExpense,
-  deleteMemberPayment,
   deletePendingPayment,
   deleteStaffPayment,
-  deleteStockItem,
   deleteWalkInCustomer,
   deleteWalkInPromotion,
   fetchGrandTotal,
@@ -56,7 +51,6 @@ import {
   updateExpense,
   updateMemberPayment,
   updateStaffPayment,
-  updateStockItem,
   updateWalkInCustomer,
 } from '../services/gymService';
 import {
@@ -125,8 +119,6 @@ export function PaymentsPage({
   const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
-  const [stockMonthKey, setStockMonthKey] = useState<string>(todayStr.slice(0, 7));
-  const [stockDate, setStockDate] = useState<string>(todayStr);
   const [loading, setLoading] = useState<boolean>(true);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
 
@@ -143,6 +135,8 @@ export function PaymentsPage({
   const [drinkUnitPrice, setDrinkUnitPrice] = useState<number>(7);
   const [drink5Choice, setDrink5Choice] = useState<string>(DRINK_5_OPTIONS[0]);
   const [proteinChoice, setProteinChoice] = useState<string>(PROTEIN_PRESETS[0].name);
+  const [proteinMemberId, setProteinMemberId] = useState<string>('');
+  const [proteinNote, setProteinNote] = useState<string>('');
   const [customItemPrice, setCustomItemPrice] = useState<string>('0');
   const [bevReceipt, setBevReceipt] = useState<string>('');
   const [savingBev, setSavingBev] = useState<boolean>(false);
@@ -183,19 +177,12 @@ export function PaymentsPage({
   const [expenseAmount, setExpenseAmount] = useState<string>('');
   const [savingExpense, setSavingExpense] = useState<boolean>(false);
 
-  // Admin: Add Another Stock Item
-  const [newStockName, setNewStockName] = useState<string>('');
-  const [newStockCat, setNewStockCat] = useState<string>('Other');
-  const [newStockPrice, setNewStockPrice] = useState<string>('');
-  const [newStockQty, setNewStockQty] = useState<string>('');
-  const [savingStock, setSavingStock] = useState<boolean>(false);
-
   const loadExtraData = useCallback(() => {
     Promise.all([
       fetchWalkInHistory().catch(() => []),
       fetchWalkInPromotions(effectiveDate).catch(() => []),
       fetchGrandTotal(effectiveDate, effectiveDate).catch(() => null),
-      fetchStock(role === 'staff' ? todayStr : stockDate).catch(() => null),
+      fetchStock(todayStr).catch(() => null),
     ]).then(([hist, promos, gt, st]) => {
       setWalkInHistory(hist);
       setPromotions(promos);
@@ -205,10 +192,9 @@ export function PaymentsPage({
       }
       if (st) {
         setStockItems(st.items || []);
-        setStockMonthKey(st.monthKey || todayStr.slice(0, 7));
       }
     });
-  }, [effectiveDate, role, stockDate, todayStr]);
+  }, [effectiveDate, todayStr]);
 
   useEffect(() => {
     setLoading(true);
@@ -385,10 +371,9 @@ export function PaymentsPage({
     if (activeTab === 'beverage-cash') return { label: `Total ${bevCategory} Cash`, amount: buckets.bevCashSelectedTotal, count: buckets.bevCash.filter((b) => b.category === bevCategory).length };
     if (activeTab === 'beverage-scan') return { label: `Total ${bevCategory} Scan`, amount: buckets.bevScanSelectedTotal, count: buckets.bevScan.filter((b) => b.category === bevCategory).length };
     if (activeTab === 'pending-payments') return { label: 'Total Pending Payment', amount: buckets.pendingTotal, count: pendingPayments.length };
-    if (activeTab === 'current-stock') return { label: 'Total Stock Items', amount: stockItems.reduce((s, i) => s + i.currentStock, 0), count: stockItems.length };
     if (activeTab === 'paid-to-staff') return { label: 'Total Paid to Staff', amount: buckets.staffTotal, count: staffPayments.length };
     return { label: 'Total Expenses', amount: buckets.expensesTotal, count: expenses.length };
-  }, [activeTab, buckets, bevCategory, pendingPayments.length, promotions.length, stockItems, staffPayments.length, expenses.length]);
+  }, [activeTab, buckets, bevCategory, pendingPayments.length, promotions.length, staffPayments.length, expenses.length]);
 
   // Handlers
   const handleSaveMemberPayment = async (e: React.FormEvent) => {
@@ -530,11 +515,22 @@ export function PaymentsPage({
           paymentMethod: method,
           receiptDataUrl: method === 'Scan' ? bevReceipt : '',
           saleDate: effectiveDate,
+          ...(bevCategory === 'Proteins' && proteinNote.trim() && proteinMemberId
+            ? { memberId: proteinMemberId, note: proteinNote.trim() }
+            : {}),
         });
-        onNotify('success', `${bevCategory} Sale Added`, `${label} × ${qty} · ${formatPKR(amt)} (Stock updated)`);
+        const pendingAdded = bevCategory === 'Proteins' && proteinNote.trim() && proteinMemberId;
+        onNotify(
+          'success',
+          `${bevCategory} Sale Added`,
+          pendingAdded
+            ? `${label} × ${qty} · ${formatPKR(amt)} (Stock & Pending Payment updated)`
+            : `${label} × ${qty} · ${formatPKR(amt)} (Stock updated)`
+        );
       }
       setBevQty('1');
       setBevReceipt('');
+      setProteinNote('');
       loadExtraData();
     } catch (err) {
       onNotify('error', 'Save Failed', err instanceof Error ? err.message : String(err));
@@ -593,31 +589,6 @@ export function PaymentsPage({
     }
   };
 
-  const handleAddStockItem = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const name = newStockName.trim();
-    if (!name) return;
-    setSavingStock(true);
-    try {
-      await createStockItem({
-        itemName: name,
-        category: newStockCat,
-        unitPrice: Math.max(0, Math.round(Number(newStockPrice) || 0)),
-        currentStock: Math.max(0, Math.round(Number(newStockQty) || 0)),
-        isCustom: true,
-      });
-      setNewStockName('');
-      setNewStockPrice('');
-      setNewStockQty('');
-      onNotify('success', 'Stock Item Added', `${name} is now available for sale.`);
-      loadExtraData();
-    } catch (err) {
-      onNotify('error', 'Stock Error', err instanceof Error ? err.message : String(err));
-    } finally {
-      setSavingStock(false);
-    }
-  };
-
   const handlePayPending = async (mode: 'full' | 'custom') => {
     if (!payTarget) return;
     const customAmt = Math.max(0, Math.round(Number(customPayAmount) || 0));
@@ -653,7 +624,6 @@ export function PaymentsPage({
     { id: 'beverage-cash', label: 'Drinks/Protein Cash', icon: Droplets, count: buckets.bevCash.length },
     { id: 'beverage-scan', label: 'Drinks/Protein Scan', icon: CupSoda, count: buckets.bevScan.length },
     { id: 'pending-payments', label: 'Pending Payment', icon: Clock, count: pendingPayments.length },
-    { id: 'current-stock', label: 'Current Stock', icon: Package, count: stockItems.length },
     { id: 'paid-to-staff', label: 'Paid to Staff', icon: UserMinus, count: staffPayments.length },
     { id: 'expenses', label: 'Expenses', icon: Receipt, count: expenses.length },
   ];
@@ -683,7 +653,7 @@ export function PaymentsPage({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 self-start md:self-auto">
-          {role === 'admin' && activeTab !== 'current-stock' && (
+          {role === 'admin' && (
             <div className="flex items-center gap-2 bg-[#0B1224] border border-blue-400/15 rounded-xl px-3.5 py-2.5">
               <CalendarDays className="w-4 h-4 text-zinc-300" />
               <input
@@ -704,9 +674,7 @@ export function PaymentsPage({
               <p className="text-xl font-bold font-mono tabular-nums text-white">
                 {activeTab === 'walkin-promotion'
                   ? `${promotions.length} Visitors`
-                  : activeTab === 'current-stock'
-                    ? `${activeTotalInfo.amount} Units`
-                    : formatPKR(activeTotalInfo.amount)}
+                  : formatPKR(activeTotalInfo.amount)}
               </p>
             </div>
           </div>
@@ -1038,6 +1006,40 @@ export function PaymentsPage({
               </div>
             </div>
 
+            {bevCategory === 'Proteins' && !editingBev && (
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 pt-2 border-t border-blue-400/10">
+                <div className="md:col-span-5">
+                  <label className="block text-xs text-zinc-300 mb-1">
+                    Member (Optional — required if adding pending note)
+                  </label>
+                  <select
+                    value={proteinMemberId}
+                    onChange={(e) => setProteinMemberId(e.target.value)}
+                    className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white"
+                  >
+                    <option value="">-- Walk-in / No Pending --</option>
+                    {members.map((m) => (
+                      <option key={m.memberId} value={m.memberId}>
+                        {m.memberId} — {m.fullName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="md:col-span-7">
+                  <label className="block text-xs text-zinc-300 mb-1">
+                    Note / Pending Payment (Optional, syncs to Pending Payment tab)
+                  </label>
+                  <input
+                    type="text"
+                    value={proteinNote}
+                    onChange={(e) => setProteinNote(e.target.value)}
+                    placeholder="e.g. 50 RM pending"
+                    className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500"
+                  />
+                </div>
+              </div>
+            )}
+
             {isScanTab && !editingBev && (
               <div className="flex items-center gap-3 pt-1">
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
@@ -1050,111 +1052,6 @@ export function PaymentsPage({
             )}
           </form>
         </>
-      )}
-
-      {/* CURRENT STOCK TAB */}
-      {activeTab === 'current-stock' && (
-        <div className="space-y-4">
-          {role === 'admin' && (
-            <div className="flex flex-wrap items-center justify-between gap-3 gym-card rounded-xl p-4">
-              <div className="flex items-center gap-2">
-                <CalendarDays className="w-4 h-4 text-sky-400" />
-                <span className="text-xs text-zinc-300">Day-wise Sold Date:</span>
-                <input type="date" value={stockDate} onChange={(e) => setStockDate(e.target.value)} className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white" />
-              </div>
-              <span className="text-xs font-mono text-zinc-400">Month: {stockMonthKey}</span>
-            </div>
-          )}
-
-          {role === 'admin' && (
-            <form onSubmit={handleAddStockItem} className="gym-card rounded-xl p-5 space-y-3">
-              <h3 className="text-sm font-semibold text-white font-display">Add Another Item (Admin Only — e.g. Coke, Juice, Snacks)</h3>
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-                <div className="md:col-span-4">
-                  <label className="block text-xs text-zinc-300 mb-1">Item Name *</label>
-                  <input type="text" required value={newStockName} onChange={(e) => setNewStockName(e.target.value)} placeholder="e.g. Coke, Juice, Snacks" className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white" />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs text-zinc-300 mb-1">Category</label>
-                  <select value={newStockCat} onChange={(e) => setNewStockCat(e.target.value)} className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white">
-                    <option value="Other">Other</option>
-                    <option value="Drinks">Drinks</option>
-                    <option value="Proteins">Proteins</option>
-                    <option value="Water">Water</option>
-                  </select>
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs text-zinc-300 mb-1">Price (RM) *</label>
-                  <input type="number" min={0} required value={newStockPrice} onChange={(e) => setNewStockPrice(e.target.value)} className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" />
-                </div>
-                <div className="md:col-span-2">
-                  <label className="block text-xs text-zinc-300 mb-1">Stock Qty *</label>
-                  <input type="number" min={0} required value={newStockQty} onChange={(e) => setNewStockQty(e.target.value)} className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" />
-                </div>
-                <div className="md:col-span-2">
-                  <button type="submit" disabled={savingStock} className="w-full py-2 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold rounded-xl cursor-pointer">
-                    + Add Item
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
-
-          <div className="gym-card rounded-xl overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-blue-400/15 text-zinc-400">
-                <tr>
-                  <th className="px-4 py-3">Item</th>
-                  <th className="px-4 py-3">Price</th>
-                  <th className="px-4 py-3">Month Start Stock</th>
-                  <th className="px-4 py-3">Sold ({formatDisplayDate(role === 'staff' ? todayStr : stockDate)})</th>
-                  <th className="px-4 py-3">Current / Month End</th>
-                  {role === 'admin' && <th className="px-4 py-3 text-right">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/8">
-                {stockItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3 font-semibold text-white">
-                      {item.itemName} <span className="text-[10px] font-mono text-zinc-400 ml-1">[{item.category}]</span>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-emerald-400">{formatPKR(item.unitPrice)}</td>
-                    <td className="px-4 py-3 font-mono text-zinc-300">{item.monthStartStock}</td>
-                    <td className="px-4 py-3 font-mono text-amber-300">{item.soldOnDate ?? 0}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-white">{item.currentStock}</td>
-                    {role === 'admin' && (
-                      <td className="px-4 py-3 text-right space-x-2 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            const next = window.prompt(`New stock qty for ${item.itemName}:`, String(item.currentStock));
-                            if (next !== null) {
-                              await updateStockItem(item.id, { currentStock: Number(next) });
-                              loadExtraData();
-                            }
-                          }}
-                          className="text-sky-300 hover:underline cursor-pointer"
-                        >
-                          Restock
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            await deleteStockItem(item.id);
-                            loadExtraData();
-                          }}
-                          className="text-red-400 hover:underline cursor-pointer"
-                        >
-                          Delete
-                        </button>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
       )}
 
       {/* PAID TO STAFF TAB */}
@@ -1234,8 +1131,6 @@ export function PaymentsPage({
                     <div className="flex items-center gap-2.5">
                       {p.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(p.receiptDataUrl!)} className="text-xs text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
                       <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(p.amount)}</span>
-                      <button type="button" disabled={role === 'staff' && isOlderThan24Hours(p.createdAt)} onClick={() => { setEditingMemberPay(p); setSelectedMemberId(p.memberId); setMemberAmount(String(p.amount)); setMemberNote(p.note || ''); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
-                      {role === 'admin' && <button type="button" onClick={() => deleteMemberPayment(p.id)} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
                     </div>
                   </div>
                 ))}
@@ -1293,9 +1188,19 @@ export function PaymentsPage({
                 {pendingPayments.map((pp) => (
                   <div key={pp.id} className="px-5 py-4 flex flex-wrap items-center justify-between gap-3">
                     <div>
-                      <span className="text-xs font-mono text-zinc-400 mr-2">{pp.memberId}</span>
-                      <span className="text-sm font-bold text-white">{pp.fullName}</span>
-                      <p className="text-xs text-amber-300">Note: {pp.note}</p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-white/5 border border-white/10 text-zinc-300">
+                          {pp.memberId}
+                        </span>
+                        <span className="text-sm font-bold text-white">{pp.fullName}</span>
+                        {pp.phone && (
+                          <span className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400">
+                            <Phone className="w-3 h-3" />
+                            {pp.phone}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-amber-300 mt-0.5">Note: {pp.note}</p>
                     </div>
                     <div className="flex items-center gap-2.5">
                       <span className="text-sm font-mono font-bold text-amber-300">{formatPKR(pp.pendingAmount)}</span>

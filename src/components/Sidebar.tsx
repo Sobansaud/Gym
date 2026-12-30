@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, Coins, Database, LogOut, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { CalendarCheck, CalendarClock, Coins, Database, LogOut, Package, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { NavSection, UserRole } from '../types/gym';
 
 interface SidebarProps {
@@ -60,6 +60,11 @@ export function Sidebar({
       id: 'grand-total-section',
       label: 'Grand Total',
       icon: Coins,
+    },
+    {
+      id: 'stock-section',
+      label: 'Stock',
+      icon: Package,
     },
   ];
 

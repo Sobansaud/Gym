@@ -76,20 +76,27 @@ export function AttendanceHubPage({
     return s;
   }, [dayRecords]);
 
+  const activeMembers = useMemo(() => {
+    const todayStr = getTodayStr();
+    return members.filter(
+      (m) => computeEffectiveStatus(m.renewalDate, m.status, todayStr) !== 'Expired'
+    );
+  }, [members]);
+
   const summary = useMemo(() => {
     let present = 0;
     let absent = 0;
-    members.forEach((m) => {
+    activeMembers.forEach((m) => {
       const status = recordMap.get(m.memberId);
       if (status === 'Present') present++;
       else absent++;
     });
-    return { present, absent, total: members.length };
-  }, [members, recordMap]);
+    return { present, absent, total: activeMembers.length };
+  }, [activeMembers, recordMap]);
 
   const filteredMembers = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    return members.filter((m) => {
+    return activeMembers.filter((m) => {
       if (q) {
         const match =
           m.fullName.toLowerCase().includes(q) ||
@@ -102,7 +109,7 @@ export function AttendanceHubPage({
       if (filterMode === 'Absent') return status !== 'Present';
       return true;
     });
-  }, [members, searchTerm, filterMode, recordMap]);
+  }, [activeMembers, searchTerm, filterMode, recordMap]);
 
   const handleMark = async (member: Member, status: AttendanceStatus) => {
     const existed = persistedSet.has(member.memberId);

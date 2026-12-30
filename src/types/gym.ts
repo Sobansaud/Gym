@@ -9,7 +9,15 @@ export type NavSection =
   | 'payments-section'
   | 'payment-date-section'
   | 'grand-total-section'
+  | 'stock-section'
   | 'member-profile';
+
+export type StockTab =
+  | 'current-stock'
+  | 'today-sold'
+  | 'day-wise-sold'
+  | 'month-start'
+  | 'month-end';
 
 export type PaymentDateTab =
   | 'tomorrow'
@@ -27,7 +35,6 @@ export type PaymentsTab =
   | 'beverage-cash'
   | 'beverage-scan'
   | 'pending-payments'
-  | 'current-stock'
   | 'paid-to-staff'
   | 'expenses';
 
@@ -236,6 +243,8 @@ export interface BeverageSaleInput {
   paymentMethod: WalkInPaymentMethod;
   receiptDataUrl?: string;
   saleDate: string;
+  note?: string;
+  memberId?: string;
 }
 
 export interface StaffPayment {

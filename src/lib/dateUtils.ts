@@ -160,3 +160,26 @@ export function markWhatsAppSent(memberId: string): void {
     // ignore storage quota errors
   }
 }
+
+/**
+ * A member is considered "New" during their first month from startDate.
+ * Once today >= addMonthsToDateStr(startDate, 1), the highlight and leading "New " prefix are removed.
+ */
+export function isNewMemberActive(startDate: string, fullName: string, todayStr: string = getTodayStr()): boolean {
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return false;
+  const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
+  if (todayStr >= oneMonthAfterStart) return false;
+  return /^\s*new\b/i.test(fullName) || startDate.slice(0, 7) === todayStr.slice(0, 7);
+}
+
+/**
+ * Strips leading "New " / "nEw " from a member's name once 1 month has passed since startDate.
+ */
+export function getMemberDisplayName(fullName: string, startDate: string, todayStr: string = getTodayStr()): string {
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return fullName;
+  const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
+  if (todayStr >= oneMonthAfterStart) {
+    return fullName.replace(/^\s*new\s+/i, '');
+  }
+  return fullName;
+}
