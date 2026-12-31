@@ -291,17 +291,6 @@ export function MembersDirectoryPage({
                     }`}
                   >
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span
-                          className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border ${
-                            completion === 100
-                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
-                              : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
-                          }`}
-                        >
-                          Profile {completion}% Complete
-                        </span>
-                      </div>
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           {avatarSrc ? (
@@ -379,23 +368,34 @@ export function MembersDirectoryPage({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-end gap-2 pt-3 border-t border-white/8">
-                      <button
-                        type="button"
-                        onClick={() => onViewProfile(member.memberId)}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 shadow-sm shadow-blue-600/20 rounded-lg transition-all cursor-pointer"
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/8">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border ${
+                          completion === 100
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                        }`}
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>View</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onMarkExpired(member)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Expired</span>
-                      </button>
+                        Profile {completion}% Complete
+                      </span>
+                      <div className="flex items-center gap-2 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(member.memberId)}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 shadow-sm shadow-blue-600/20 rounded-lg transition-all cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>View</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onMarkExpired(member)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Expired</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 );
