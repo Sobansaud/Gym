@@ -51,6 +51,7 @@ import {
   updateBeverageSale,
   updateExpense,
   updateMemberPayment,
+  updatePendingPayment,
   updateStaffPayment,
   updateWalkInCustomer,
 } from '../services/gymService';
@@ -128,6 +129,13 @@ export function PaymentsPage({
   const [payTarget, setPayTarget] = useState<PendingPayment | null>(null);
   const [customPayAmount, setCustomPayAmount] = useState<string>('');
   const [payingPending, setPayingPending] = useState<boolean>(false);
+
+  // Edit Pending modal state (Admin only)
+  const [editPendingTarget, setEditPendingTarget] = useState<PendingPayment | null>(null);
+  const [editPendingAmount, setEditPendingAmount] = useState<string>('');
+  const [editPendingNote, setEditPendingNote] = useState<string>('');
+  const [editPendingMethod, setEditPendingMethod] = useState<'Cash' | 'Scan'>('Cash');
+  const [savingEditPending, setSavingEditPending] = useState<boolean>(false);
 
   // Beverage sub-option: Water | Drinks | Proteins | Other (custom items)
   const [bevCategory, setBevCategory] = useState<BeverageCategory>('Water');
@@ -1225,7 +1233,25 @@ export function PaymentsPage({
                     <div className="flex items-center gap-2.5">
                       <span className="text-sm font-mono font-bold text-amber-300">{formatPKR(pp.pendingAmount)}</span>
                       <button type="button" onClick={() => { setPayTarget(pp); setCustomPayAmount(String(pp.pendingAmount)); }} className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white rounded-lg cursor-pointer">Pay</button>
-                      {role === 'admin' && <button type="button" onClick={() => deletePendingPayment(pp.id)} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
+                      {role === 'admin' && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditPendingTarget(pp);
+                              setEditPendingAmount(String(pp.pendingAmount));
+                              setEditPendingNote(pp.note || '');
+                              setEditPendingMethod(pp.paymentMethod || 'Cash');
+                            }}
+                            className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg cursor-pointer"
+                            aria-label="Edit pending payment"
+                            title="Edit"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button type="button" onClick={() => deletePendingPayment(pp.id)} className="p-1.5 text-red-400 cursor-pointer" aria-label="Delete pending payment" title="Delete"><Trash2 className="w-4 h-4" /></button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -1251,6 +1277,106 @@ export function PaymentsPage({
               <button type="button" disabled={payingPending} onClick={() => handlePayPending('custom')} className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl cursor-pointer">Pay Custom</button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Edit Pending Payment Modal (Admin Only) */}
+      {editPendingTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setEditPendingTarget(null)}
+        >
+          <form
+            className="w-full max-w-md gym-card rounded-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setSavingEditPending(true);
+              try {
+                await updatePendingPayment(editPendingTarget.id, {
+                  pendingAmount: Math.max(0, Number(editPendingAmount) || 0),
+                  note: editPendingNote.trim(),
+                  paymentMethod: editPendingMethod,
+                });
+                onNotify('success', 'Pending Updated', `${editPendingTarget.fullName} updated.`);
+                setEditPendingTarget(null);
+              } catch (err) {
+                onNotify('error', 'Update Failed', err instanceof Error ? err.message : String(err));
+              } finally {
+                setSavingEditPending(false);
+              }
+            }}
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-white font-display">
+                Edit Pending ({editPendingTarget.fullName})
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditPendingTarget(null)}
+                className="text-zinc-400 hover:text-white cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs text-zinc-300 mb-1">Pending Amount (RM) *</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                required
+                value={editPendingAmount}
+                onChange={(e) => setEditPendingAmount(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-zinc-300 mb-1">Note *</label>
+              <input
+                type="text"
+                required
+                value={editPendingNote}
+                onChange={(e) => setEditPendingNote(e.target.value)}
+                className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/20 rounded-xl text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs text-zinc-300 mb-1">Payment Method</label>
+              <select
+                value={editPendingMethod}
+                onChange={(e) => setEditPendingMethod(e.target.value as 'Cash' | 'Scan')}
+                className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/20 rounded-xl text-white"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Scan">Scan</option>
+              </select>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setEditPendingTarget(null)}
+                className="px-4 py-2 text-xs font-medium text-zinc-300 bg-white/5 hover:bg-white/10 rounded-xl cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingEditPending}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold rounded-xl cursor-pointer"
+              >
+                {savingEditPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>Save Changes</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

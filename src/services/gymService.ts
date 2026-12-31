@@ -665,6 +665,18 @@ export async function payPendingPayment(
   return res;
 }
 
+export async function updatePendingPayment(
+  id: number,
+  input: { pendingAmount: number; note: string; paymentMethod: 'Cash' | 'Scan' }
+): Promise<PendingPayment> {
+  const res = await apiJson<PendingPayment>(`/api/pending-payments/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+  emitPendingChanged();
+  return res;
+}
+
 export async function deletePendingPayment(id: number): Promise<void> {
   await apiJson<{ deleted: boolean }>(`/api/pending-payments/${id}`, {
     method: 'DELETE',

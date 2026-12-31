@@ -991,6 +991,46 @@ app.post('/api/pending-payments/:id/pay', async (req, res) => {
   }
 });
 
+// Update pending payment (Admin edit)
+app.put('/api/pending-payments/:id', async (req, res) => {
+  const id = Number(req.params.id);
+  const { pendingAmount, note, paymentMethod } = req.body;
+  const amt =
+    pendingAmount !== undefined
+      ? Math.max(0, Math.round((Number(pendingAmount) || 0) * 100) / 100)
+      : null;
+  const cleanNote = note !== undefined ? String(note).trim().slice(0, 200) : null;
+  const method =
+    paymentMethod === 'Scan' ? 'Scan' : paymentMethod === 'Cash' ? 'Cash' : null;
+
+  try {
+    const result = await pool.query(
+      `UPDATE pending_payments SET
+        pending_amount = COALESCE($2, pending_amount),
+        note = COALESCE($3, note),
+        payment_method = COALESCE($4, payment_method),
+        updated_at = NOW()
+      WHERE id = $1
+      RETURNING id`,
+      [id, amt, cleanNote, method]
+    );
+    if (!result.rowCount) {
+      res.status(404).json({ error: 'Pending payment not found.' });
+      return;
+    }
+    const full = await pool.query(
+      `SELECT pp.*, m.full_name, m.phone
+       FROM pending_payments pp
+       JOIN members m ON m.member_id = pp.member_id
+       WHERE pp.id = $1`,
+      [id]
+    );
+    res.json(mapPendingPaymentRow(full.rows[0]));
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 // Delete pending payment
 app.delete('/api/pending-payments/:id', async (req, res) => {
   const id = Number(req.params.id);
