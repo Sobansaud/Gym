@@ -438,7 +438,7 @@ export function AddEditMemberPage({
                     if (!f) return;
                     try {
                       const compressed = await compressIdCardImage(f);
-                      setProfilePicture(compressed.thumbDataUrl || compressed.imageDataUrl);
+                      setProfilePicture(compressed.imageDataUrl || compressed.thumbDataUrl);
                     } catch {
                       onNotify('error', 'Photo Error', 'Failed to process profile picture.');
                     }

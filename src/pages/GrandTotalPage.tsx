@@ -1097,51 +1097,22 @@ export function GrandTotalPage({
                   </p>
                 ) : (
                   <div className="divide-y divide-white/8">
-                    {totals.expenses.map((ex) => {
-                      const editLocked = role === 'staff' && isOlderThan24Hours(ex.createdAt);
-                      return (
-                        <div
-                          key={ex.id}
-                          className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-white">{ex.description}</p>
-                            <p className="text-xs font-mono text-zinc-400">
-                              {formatDisplayDate(ex.expenseDate)}
-                            </p>
-                          </div>
-                          <div className="flex items-center gap-2.5 shrink-0">
-                            <span className="text-sm font-mono font-bold text-red-400">
-                              {formatPKR(ex.amount)}
-                            </span>
-                            <button
-                              type="button"
-                              disabled={editLocked}
-                              onClick={() => {
-                                setEditingExpense(ex);
-                                setExpenseDesc(ex.description);
-                                setExpenseAmount(String(ex.amount));
-                              }}
-                              title={editLocked ? 'Edit locked after 24 hours' : 'Edit'}
-                              className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 disabled:opacity-35 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
-                              aria-label="Edit expense"
-                            >
-                              <Pencil className="w-4 h-4" />
-                            </button>
-                            {role === 'admin' && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteExpense(ex.id)}
-                                className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
-                                aria-label="Delete expense"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
+                    {totals.expenses.map((ex) => (
+                      <div
+                        key={ex.id}
+                        className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-white">{ex.description}</p>
+                          <p className="text-xs font-mono text-zinc-400">
+                            {formatDisplayDate(ex.expenseDate)}
+                          </p>
                         </div>
-                      );
-                    })}
+                        <span className="text-sm font-mono font-bold text-red-400 shrink-0">
+                          {formatPKR(ex.amount)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

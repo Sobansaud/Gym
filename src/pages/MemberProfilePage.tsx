@@ -328,7 +328,7 @@ export function MemberProfilePage({
           <img
             src={member.profilePicture}
             alt={member.fullName}
-            className="max-w-full max-h-[85vh] rounded-2xl border border-blue-400/30 shadow-2xl"
+            className="w-[min(92vw,520px)] max-h-[85vh] object-contain rounded-2xl border border-blue-400/30 shadow-2xl bg-[#060B18]"
             onClick={(e) => e.stopPropagation()}
           />
         </div>

@@ -662,7 +662,7 @@ export function MembersDirectoryPage({
             <img
               src={photoPreview.src}
               alt={photoPreview.name}
-              className="max-w-full max-h-[80vh] rounded-2xl border border-blue-400/30 shadow-2xl mx-auto"
+              className="w-[min(92vw,520px)] max-h-[82vh] object-contain rounded-2xl border border-blue-400/30 shadow-2xl mx-auto bg-[#060B18]"
             />
             <p className="text-sm font-semibold text-white">{photoPreview.name}</p>
           </div>

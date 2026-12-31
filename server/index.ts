@@ -761,9 +761,13 @@ app.post('/api/member-payments', async (req, res) => {
     }
 
     const memberFee = Number(memRes.rows[0].monthly_fee || 0);
-    const oldRenewal = String(memRes.rows[0].renewal_date || '');
-    // Always extend from the member's OLD renewal date (whether paying early OR 1-2 days late)
-    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(oldRenewal) ? oldRenewal : date;
+    const rawRenewal = memRes.rows[0].renewal_date;
+    const oldRenewal =
+      rawRenewal instanceof Date
+        ? rawRenewal.toISOString().slice(0, 10)
+        : String(rawRenewal || '').slice(0, 10);
+    // Always extend from the member's OLD renewal date (e.g. 7 Jan -> pay on 1 Jan -> 7 Feb)
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(oldRenewal) ? oldRenewal : String(date).slice(0, 10);
     const nextRenewal = addMonthsStr(baseDate, monthsCount);
 
     await client.query(
