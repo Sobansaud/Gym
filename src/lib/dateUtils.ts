@@ -54,16 +54,21 @@ export function computeEffectiveStatus(
   todayStr: string = getTodayStr()
 ): MembershipStatus {
   if (storedStatus === 'Expired') return 'Expired';
-  if (storedStatus === 'Inactive') return 'Inactive';
   if (!renewalDate) return storedStatus;
-  return renewalDate < todayStr ? 'Inactive' : 'Active';
+  const days = getDaysUntil(renewalDate, todayStr);
+  if (days < -5) return 'Expired';
+  if (storedStatus === 'Inactive' || days < 0) return 'Inactive';
+  return 'Active';
 }
 
 export function calculateStatusFromRenewal(
   renewalDate: string,
   todayStr: string = getTodayStr()
 ): MembershipStatus {
-  return renewalDate < todayStr ? 'Inactive' : 'Active';
+  const days = getDaysUntil(renewalDate, todayStr);
+  if (days < -5) return 'Expired';
+  if (days < 0) return 'Inactive';
+  return 'Active';
 }
 
 export function isExpiringSoon(

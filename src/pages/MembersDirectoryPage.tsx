@@ -115,12 +115,13 @@ export function MembersDirectoryPage({
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
   }, [members, inactiveSearch, todayStr]);
 
-  // Tab 3: Expired Members (manually marked Expired)
+  // Tab 3: Expired Members (manually marked Expired OR 6+ days overdue after 5 days Inactive)
   const filteredExpiredMembers = useMemo(() => {
     const q = expiredSearch.trim().toLowerCase();
     return members
       .filter((m) => {
-        if (m.status !== 'Expired') return false;
+        const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+        if (eff !== 'Expired') return false;
         if (expiredViewMode === 'monthly') {
           const matchesMonth =
             m.renewalDate.startsWith(selectedMonth) ||
