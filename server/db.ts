@@ -146,6 +146,7 @@ export async function ensureSchema(): Promise<void> {
     ALTER TABLE walk_in_customers ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
     ALTER TABLE member_payments ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
     ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
+    ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS note VARCHAR(200) NOT NULL DEFAULT '';
 
     CREATE TABLE IF NOT EXISTS walk_in_promotions (
       id SERIAL PRIMARY KEY,
@@ -187,6 +188,78 @@ export async function ensureSchema(): Promise<void> {
     );
     await pool.query(
       "INSERT INTO app_migrations (name) VALUES ('shift_expired_to_inactive_v1')"
+    );
+  }
+
+  // One-time migration v2: split old Protein sales (with timezone-safe +-2 day matching)
+  // so beverage_sales.amount shows only the paid portion (e.g. Creatine 190 - 140 = 50,
+  // ISO Ject 550 - 400 = 150, Shakers 25 - 25 = 0).
+  const protMigV2 = await pool.query(
+    "SELECT 1 FROM app_migrations WHERE name = 'split_protein_pending_sales_v2'"
+  );
+  if (!protMigV2.rowCount) {
+    const pendings = await pool.query(
+      `SELECT id, pending_amount, note, created_at::date AS pdate
+       FROM pending_payments
+       WHERE note LIKE '[%]%' AND note NOT LIKE '%(Paid:%' AND pending_amount > 0
+       ORDER BY created_at ASC`
+    );
+    for (const pp of pendings.rows) {
+      const rawNote = String(pp.note || '');
+      const match = rawNote.match(/^\[([^\]]+)\]\s*(.*)$/);
+      if (!match) continue;
+      const itemName = match[1].trim();
+      const restNote = match[2].trim();
+      const pendingAmt = Number(pp.pending_amount || 0);
+      const saleRes = await pool.query(
+        `SELECT id, amount FROM beverage_sales
+         WHERE category = 'Proteins'
+           AND LOWER(item_name) = LOWER($1)
+           AND (note IS NULL OR note = '')
+           AND amount >= $2
+           AND sale_date BETWEEN ($3::date - INTERVAL '2 days') AND ($3::date + INTERVAL '2 days')
+         ORDER BY ABS(sale_date - $3::date) ASC, created_at DESC
+         LIMIT 1`,
+        [itemName, pendingAmt, pp.pdate]
+      );
+      if (saleRes.rowCount) {
+        const sale = saleRes.rows[0];
+        const totalAmt = Number(sale.amount || 0);
+        const paidAmt = Math.max(0, Math.round((totalAmt - pendingAmt) * 100) / 100);
+        const formattedNote = `Paid: ${paidAmt} RM | Pending: ${pendingAmt} RM (${restNote || rawNote})`.slice(0, 200);
+        await pool.query(
+          `UPDATE beverage_sales SET amount = $2, note = $3 WHERE id = $1`,
+          [sale.id, paidAmt, formattedNote]
+        );
+        await pool.query(
+          `UPDATE pending_payments SET note = $2, updated_at = NOW() WHERE id = $1`,
+          [pp.id, `[${itemName}] ${restNote} (Paid: ${paidAmt} RM)`.slice(0, 200)]
+        );
+      }
+    }
+    await pool.query(
+      "INSERT INTO app_migrations (name) VALUES ('split_protein_pending_sales_v2')"
+    );
+  }
+
+  // One-time migration: sync member statuses with the 5-day Inactive -> day 6 Expired rule
+  const statusMig = await pool.query(
+    "SELECT 1 FROM app_migrations WHERE name = 'sync_5day_inactive_expired_v1'"
+  );
+  if (!statusMig.rowCount) {
+    await pool.query(
+      `UPDATE members SET status = 'Inactive', updated_at = NOW()
+       WHERE status = 'Active'
+         AND renewal_date < CURRENT_DATE
+         AND renewal_date >= CURRENT_DATE - INTERVAL '5 days'`
+    );
+    await pool.query(
+      `UPDATE members SET status = 'Expired', updated_at = NOW()
+       WHERE status IN ('Active', 'Inactive')
+         AND renewal_date < CURRENT_DATE - INTERVAL '5 days'`
+    );
+    await pool.query(
+      "INSERT INTO app_migrations (name) VALUES ('sync_5day_inactive_expired_v1')"
     );
   }
 

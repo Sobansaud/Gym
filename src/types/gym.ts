@@ -230,6 +230,7 @@ export interface BeverageSale {
   quantity: number;
   amount: number;
   paymentMethod: WalkInPaymentMethod;
+  note?: string;
   receiptDataUrl?: string;
   saleDate: string;
   createdAt: string;

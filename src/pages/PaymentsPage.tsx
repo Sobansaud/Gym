@@ -6,6 +6,7 @@ import {
   Clock,
   CupSoda,
   Droplets,
+  Eye,
   Gift,
   ImagePlus,
   Loader2,
@@ -124,6 +125,13 @@ export function PaymentsPage({
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [noteDetailModal, setNoteDetailModal] = useState<{
+    title: string;
+    subtitle: string;
+    paidAmount: number;
+    pendingAmount: number;
+    note: string;
+  } | null>(null);
 
   // Pay Pending modal state
   const [payTarget, setPayTarget] = useState<PendingPayment | null>(null);
@@ -712,7 +720,7 @@ export function PaymentsPage({
               }}
               className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
                   : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
@@ -1149,19 +1157,52 @@ export function PaymentsPage({
           ) : isMemberTab ? (
             activeMemberList.length === 0 ? <div className="p-10 text-center text-xs text-zinc-400"><Users className="w-8 h-8 mx-auto mb-2 text-zinc-600" />No member payments on {formatDisplayDate(effectiveDate)}</div> : (
               <div className="divide-y divide-white/8">
-                {activeMemberList.map((p) => (
-                  <div key={p.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <span className="text-xs font-mono text-zinc-400 mr-2">{p.memberId}</span>
-                      <button type="button" onClick={() => onOpenMemberProfile(p.memberId)} className="text-sm font-semibold text-white hover:underline cursor-pointer">{p.fullName}</button>
-                      {p.note && <p className="text-xs text-zinc-400">{p.note}</p>}
+                {activeMemberList.map((p) => {
+                  const rawNote = (p.note || '').trim();
+                  const isAutoNote =
+                    !rawNote ||
+                    /^(renewed until\s+\d{4}-\d{2}-\d{2}|pending cleared|partial pending paid)/i.test(
+                      rawNote
+                    );
+                  const hasUserNote = !isAutoNote;
+                  const noteNoDates = rawNote.replace(/\d{4}-\d{2}-\d{2}/g, '');
+                  const numMatch = hasUserNote
+                    ? noteNoDates.match(/(\d+(?:\.\d+)?)\s*(?:rm)?/i)
+                    : null;
+                  const parsedPending = numMatch ? Number(numMatch[1]) : 0;
+                  return (
+                    <div key={p.id} className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-xs font-mono text-zinc-400 mr-2">{p.memberId}</span>
+                        <button type="button" onClick={() => onOpenMemberProfile(p.memberId)} className="text-sm font-semibold text-white hover:underline cursor-pointer">{p.fullName}</button>
+                        {hasUserNote && <p className="text-xs text-amber-300/90 mt-0.5 truncate max-w-xs sm:max-w-md">{rawNote}</p>}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {hasUserNote && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNoteDetailModal({
+                                title: p.fullName,
+                                subtitle: `${p.memberId} · Member ${p.paymentMethod}`,
+                                paidAmount: p.amount,
+                                pendingAmount: parsedPending,
+                                note: rawNote,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer"
+                            title="View Remaining Payment"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View</span>
+                          </button>
+                        )}
+                        {p.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(p.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
+                        <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(p.amount)}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-2.5">
-                      {p.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(p.receiptDataUrl!)} className="text-xs text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
-                      <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(p.amount)}</span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           ) : isWalkInTab ? (
@@ -1198,16 +1239,46 @@ export function PaymentsPage({
           ) : isBeverageTab ? (
             activeBevList.length === 0 ? <div className="p-10 text-center text-xs text-zinc-400">No {bevCategory} sales on {formatDisplayDate(effectiveDate)}</div> : (
               <div className="divide-y divide-white/8">
-                {activeBevList.map((b) => (
-                  <div key={b.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3"><span className="text-sm font-semibold text-white">{b.itemName}</span><span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span></div>
-                    <div className="flex items-center gap-2.5">
-                      {b.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(b.receiptDataUrl!)} className="text-xs text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
-                      <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(b.amount)}</span>
-                      {role === 'admin' && <button type="button" onClick={async () => { await deleteBeverageSale(b.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
+                {activeBevList.map((b) => {
+                  const hasNote = Boolean(b.note && b.note.trim());
+                  const pendingMatch = b.note ? b.note.match(/Pending:\s*([\d.]+)/i) || b.note.match(/(\d+(?:\.\d+)?)/) : null;
+                  const parsedPending = pendingMatch ? Number(pendingMatch[1]) : 0;
+                  return (
+                    <div key={b.id} className="px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-sm font-semibold text-white">{b.itemName}</span>
+                          <span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span>
+                        </div>
+                        {hasNote && <p className="text-xs text-amber-300/90 mt-0.5 truncate max-w-xs sm:max-w-md">{b.note}</p>}
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {hasNote && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setNoteDetailModal({
+                                title: `${b.itemName} × ${b.quantity}`,
+                                subtitle: `${b.category} · ${b.paymentMethod}`,
+                                paidAmount: b.amount,
+                                pendingAmount: parsedPending,
+                                note: b.note || '',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer"
+                            title="View Paid vs Pending details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View</span>
+                          </button>
+                        )}
+                        {b.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(b.receiptDataUrl!)} className="text-xs text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
+                        <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(b.amount)}</span>
+                        {role === 'admin' && <button type="button" onClick={async () => { await deleteBeverageSale(b.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )
           ) : (
@@ -1377,6 +1448,54 @@ export function PaymentsPage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Remaining Payment Modal */}
+      {noteDetailModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setNoteDetailModal(null)}
+        >
+          <div
+            className="w-full max-w-sm gym-card rounded-2xl p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">{noteDetailModal.title}</h3>
+                <p className="text-xs text-zinc-400">{noteDetailModal.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setNoteDetailModal(null)}
+                className="p-1 text-zinc-400 hover:text-white cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-400/25 text-center">
+              <p className="text-xs text-amber-300">Remaining Payment</p>
+              <p className="text-2xl font-bold font-mono text-amber-300 mt-1">{formatPKR(noteDetailModal.pendingAmount)}</p>
+            </div>
+
+            <div className="p-3 rounded-xl bg-[#060B18] border border-blue-400/15">
+              <p className="text-[11px] text-zinc-400 mb-1">Note</p>
+              <p className="text-xs text-white">{noteDetailModal.note}</p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setNoteDetailModal(null)}
+              className="w-full py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-xl cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
         </div>
       )}
 

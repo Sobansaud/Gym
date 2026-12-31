@@ -78,7 +78,9 @@ function GymManagementShell({
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [memberToEdit, setMemberToEdit] = useState<Member | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 1024
+  );
 
   const [members, setMembers] = useState<Member[]>([]);
   const [membersLoading, setMembersLoading] = useState(true);

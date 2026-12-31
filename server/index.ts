@@ -1054,6 +1054,7 @@ function mapBeverageRow(row: Record<string, unknown>) {
     quantity: Number(row.quantity ?? 1),
     amount: Number(row.amount ?? 0),
     paymentMethod: row.payment_method as 'Cash' | 'Scan',
+    note: (row.note as string) || '',
     receiptDataUrl: (row.receipt_data_url as string) || '',
     saleDate: row.sale_date as string,
     createdAt: new Date(row.created_at as string).toISOString(),
@@ -1099,11 +1100,27 @@ app.post('/api/beverage-sales', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+
+    // If Protein sale has a pending note (e.g. "400 RM pending" on a 500 RM item),
+    // record ONLY the paid portion (100 RM) in today's beverage_sales,
+    // and put the pending portion (400 RM) in pending_payments.
+    let pendingAmt = 0;
+    let paidAmt = amt;
+    let storedNote = trimmedNote;
+    if (validCat === 'Proteins' && trimmedNote && targetMemberId) {
+      const numMatch = trimmedNote.match(/\d+(?:\.\d+)?/);
+      pendingAmt = numMatch ? Math.max(0, Math.round(Number(numMatch[0]) * 100) / 100) : 0;
+      if (pendingAmt > 0 && pendingAmt <= amt) {
+        paidAmt = Math.max(0, Math.round((amt - pendingAmt) * 100) / 100);
+      }
+      storedNote = `Paid: ${paidAmt} RM | Pending: ${pendingAmt} RM (${trimmedNote})`.slice(0, 200);
+    }
+
     const result = await client.query(
-      `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, sale_date, receipt_data_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, sale_date, receipt_data_url, note)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [validCat, label, qty, amt, method, date, String(receiptDataUrl || '')]
+      [validCat, label, qty, paidAmt, method, date, String(receiptDataUrl || ''), storedNote]
     );
 
     // Automatically deduct from stock_items if a matching item exists
@@ -1113,14 +1130,11 @@ app.post('/api/beverage-sales', async (req, res) => {
       [label, qty]
     );
 
-    // If Protein sale has a note and a member is selected, record in pending_payments
     if (validCat === 'Proteins' && trimmedNote && targetMemberId) {
-      const numMatch = trimmedNote.match(/\d+/);
-      const pendingAmt = numMatch ? Math.max(0, Number(numMatch[0])) : 0;
       await client.query(
         `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
          VALUES ($1, $2, $3, $4)`,
-        [targetMemberId, pendingAmt, `[${label}] ${trimmedNote}`, method]
+        [targetMemberId, pendingAmt, `[${label}] ${trimmedNote} (Paid: ${paidAmt} RM)`, method]
       );
     }
 

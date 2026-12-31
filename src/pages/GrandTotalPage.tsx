@@ -76,6 +76,14 @@ export function GrandTotalPage({
   const [expenseAmount, setExpenseAmount] = useState<string>('');
   const [savingExpense, setSavingExpense] = useState<boolean>(false);
 
+  // Popup modals for breakdown box details & receipt preview
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [detailPopup, setDetailPopup] = useState<{
+    title: string;
+    total: number;
+    rows: { label: string; sub?: string; amount: number; receiptDataUrl?: string }[];
+  } | null>(null);
+
   const effectiveFrom =
     role === 'staff'
       ? todayStr
@@ -153,6 +161,8 @@ export function GrandTotalPage({
     const totalCashAll = cashMembershipWalkIn + bevCashSum;
     const totalScanAll = scanMembershipWalkIn + bevScanSum;
     const grandTotal = totalCashAll + totalScanAll;
+    const combinedCashWithYesterday = totalCashAll + yesterdayStaffSum;
+    const combinedGrandTotalWithYesterday = combinedCashWithYesterday + totalScanAll;
     const cashAfterDeductions = totalCashAll - staffPaidSum - expensesSum;
     const afterPaidToStaff = cashAfterDeductions + totalScanAll;
 
@@ -185,6 +195,8 @@ export function GrandTotalPage({
       totalCashAll,
       totalScanAll,
       grandTotal,
+      combinedCashWithYesterday,
+      combinedGrandTotalWithYesterday,
       cashAfterDeductions,
       afterPaidToStaff,
     };
@@ -221,7 +233,7 @@ export function GrandTotalPage({
     }
     if (activeTab === 'yesterday-staff-pay') {
       return {
-        label: `Yesterday Staff Pay (${formatDisplayDate(yesterdayStr)})`,
+        label: `Yesterday Paid to Staff (${formatDisplayDate(yesterdayStr)})`,
         amount: totals.yesterdayStaffSum,
       };
     }
@@ -347,6 +359,11 @@ export function GrandTotalPage({
     icon: React.ComponentType<{ className?: string }>;
   }[] = [
     {
+      id: 'yesterday-staff-pay',
+      label: 'Yesterday Paid to Staff',
+      icon: Clock,
+    },
+    {
       id: 'cash-membership-walkin',
       label: 'A: Today Cash (Members + Walk-in)',
       icon: Banknote,
@@ -380,11 +397,6 @@ export function GrandTotalPage({
       id: 'paid-to-staff',
       label: 'G: Paid to Staff',
       icon: UserMinus,
-    },
-    {
-      id: 'yesterday-staff-pay',
-      label: 'H: Yesterday Staff Pay',
-      icon: Clock,
     },
     {
       id: 'expenses',
@@ -436,7 +448,7 @@ export function GrandTotalPage({
               onClick={() => onTabChange(tab.id)}
               className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                 active
-                  ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
+                  ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
                   : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
               }`}
             >
@@ -561,14 +573,25 @@ export function GrandTotalPage({
                 ) : (
                   <div className="divide-y divide-white/8">
                     {totals.memberScan.map((p) => (
-                      <div key={p.id} className="px-5 py-3 flex items-center justify-between text-sm">
-                        <div>
+                      <div key={p.id} className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <div className="min-w-0">
                           <span className="font-mono text-xs text-zinc-400 mr-2">{p.memberId}</span>
                           <span className="font-medium text-white">{p.fullName}</span>
                         </div>
-                        <span className="font-mono font-semibold text-zinc-200">
-                          {formatPKR(p.amount)}
-                        </span>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {p.receiptDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview(p.receiptDataUrl!)}
+                              className="text-xs font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer"
+                            >
+                              View Receipt
+                            </button>
+                          )}
+                          <span className="font-mono font-semibold text-zinc-200">
+                            {formatPKR(p.amount)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -589,14 +612,25 @@ export function GrandTotalPage({
                 ) : (
                   <div className="divide-y divide-white/8">
                     {totals.walkInScan.map((w) => (
-                      <div key={w.id} className="px-5 py-3 flex items-center justify-between text-sm">
-                        <div>
+                      <div key={w.id} className="px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+                        <div className="min-w-0">
                           <span className="font-medium text-white">{w.customerName}</span>
                           <span className="font-mono text-xs text-zinc-400 ml-2">{w.phone}</span>
                         </div>
-                        <span className="font-mono font-semibold text-zinc-200">
-                          {formatPKR(w.amount)}
-                        </span>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {w.receiptDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview(w.receiptDataUrl!)}
+                              className="text-xs font-semibold text-sky-300 hover:text-sky-200 hover:underline cursor-pointer"
+                            >
+                              View Receipt
+                            </button>
+                          )}
+                          <span className="font-mono font-semibold text-zinc-200">
+                            {formatPKR(w.amount)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -895,7 +929,7 @@ export function GrandTotalPage({
             </div>
           )}
 
-          {/* TAB H: Yesterday Staff Pay (Editable by Admin) */}
+          {/* TAB H: Yesterday Paid to Staff (Editable by Admin) */}
           {activeTab === 'yesterday-staff-pay' && (
             <div className="space-y-4">
               {role === 'admin' && (
@@ -944,8 +978,8 @@ export function GrandTotalPage({
                   <div className="flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-white font-display">
                       {editingStaff
-                        ? `Edit Yesterday Staff Pay · ${editingStaff.staffName}`
-                        : `Add Yesterday Staff Pay (${formatDisplayDate(yesterdayStr)})`}
+                        ? `Edit Yesterday Paid to Staff · ${editingStaff.staffName}`
+                        : `Add Yesterday Paid to Staff (${formatDisplayDate(yesterdayStr)})`}
                     </h3>
                     {editingStaff && (
                       <button
@@ -1014,7 +1048,7 @@ export function GrandTotalPage({
               <div className="gym-card rounded-xl overflow-hidden">
                 <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
                   <span className="text-sm font-semibold text-white">
-                    Yesterday Staff Pay — {formatDisplayDate(yesterdayStr)} ({yesterdayStaff.length})
+                    Yesterday Paid to Staff — {formatDisplayDate(yesterdayStr)} ({yesterdayStaff.length})
                   </span>
                   <span className="text-sm font-mono font-bold text-red-400">
                     -{formatPKR(totals.yesterdayStaffSum)}
@@ -1166,15 +1200,17 @@ export function GrandTotalPage({
                 </div>
               )}
 
-              {/* Breakdown Grid — Yesterday Paid to Staff FIRST */}
+              {/* Breakdown Grid — Yesterday Paid to Staff FIRST (All boxes clickable for details popup) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div
-                  className={`gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3 ${
-                    role === 'admin' ? 'cursor-pointer hover:border-orange-400/60 transition-colors' : ''
-                  }`}
-                  onClick={() => {
-                    if (role === 'admin') onTabChange('yesterday-staff-pay');
-                  }}
+                  className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3 cursor-pointer hover:border-orange-400/70 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: `Yesterday Paid to Staff (${formatDisplayDate(yesterdayStr)})`,
+                      total: totals.yesterdayStaffSum,
+                      rows: yesterdayStaff.map((s) => ({ label: s.staffName, sub: s.phone, amount: s.amount })),
+                    })
+                  }
                 >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-orange-300 flex items-center gap-1.5">
@@ -1185,8 +1221,7 @@ export function GrandTotalPage({
                       {formatPKR(totals.yesterdayStaffSum)}
                     </p>
                     <p className="text-[11px] text-zinc-400">
-                      {yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})
-                      {role === 'admin' ? ' · Click to edit' : ''}
+                      {yesterdayStaff.length} payouts · Click for details
                     </p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
@@ -1194,130 +1229,228 @@ export function GrandTotalPage({
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-emerald-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Members Cash',
+                      total: totals.memberCashSum,
+                      rows: totals.memberCash.map((p) => ({ label: p.fullName, sub: p.memberId + (p.note ? ` · ${p.note}` : ''), amount: p.amount })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Members Cash</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.memberCashSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.memberCash.length} payments</p>
+                    <p className="text-[11px] text-zinc-500">{totals.memberCash.length} payments · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                     <Users className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-sky-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Members Scan',
+                      total: totals.memberScanSum,
+                      rows: totals.memberScan.map((p) => ({ label: p.fullName, sub: p.memberId, amount: p.amount, receiptDataUrl: p.receiptDataUrl })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Members Scan</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.memberScanSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.memberScan.length} payments</p>
+                    <p className="text-[11px] text-zinc-500">{totals.memberScan.length} payments · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
                     <QrCode className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-emerald-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Walk-in Cash',
+                      total: totals.walkInCashSum,
+                      rows: totals.walkInCash.map((w) => ({ label: w.customerName, sub: w.phone, amount: w.amount })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Walk-in Cash</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.walkInCashSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.walkInCash.length} walk-ins</p>
+                    <p className="text-[11px] text-zinc-500">{totals.walkInCash.length} walk-ins · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                     <UserCheck className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-sky-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-sky-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Walk-in Scan',
+                      total: totals.walkInScanSum,
+                      rows: totals.walkInScan.map((w) => ({ label: w.customerName, sub: w.phone, amount: w.amount, receiptDataUrl: w.receiptDataUrl })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Walk-in Scan</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.walkInScanSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.walkInScan.length} walk-ins</p>
+                    <p className="text-[11px] text-zinc-500">{totals.walkInScan.length} walk-ins · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
                     <QrCode className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-amber-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-amber-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-amber-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Drinks & Proteins Cash',
+                      total: totals.bevCashSum,
+                      rows: totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: b.category, amount: b.amount })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Drinks &amp; Proteins Cash</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.bevCashSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.bevCash.length} sales</p>
+                    <p className="text-[11px] text-zinc-500">{totals.bevCash.length} sales · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
                     <CupSoda className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border-l-2 border-l-violet-400/70 flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border-l-2 border-l-violet-400/70 flex items-start justify-between gap-3 cursor-pointer hover:border-violet-400/60 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Drinks & Proteins Scan',
+                      total: totals.bevScanSum,
+                      rows: totals.bevScan.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: b.category, amount: b.amount, receiptDataUrl: b.receiptDataUrl })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Drinks &amp; Proteins Scan</p>
                     <p className="text-xl font-bold font-mono text-white">
                       {formatPKR(totals.bevScanSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-500">{totals.bevScan.length} sales</p>
+                    <p className="text-[11px] text-zinc-500">{totals.bevScan.length} sales · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-400 flex items-center justify-center shrink-0">
                     <Droplets className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/[0.04] flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border border-emerald-500/30 bg-emerald-500/[0.04] flex items-start justify-between gap-3 cursor-pointer hover:border-emerald-400/70 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Total Cash Collected',
+                      total: totals.totalCashAll,
+                      rows: [
+                        ...totals.memberCash.map((p) => ({ label: p.fullName, sub: `Member Cash · ${p.memberId}`, amount: p.amount })),
+                        ...totals.walkInCash.map((w) => ({ label: w.customerName, sub: `Walk-in Cash · ${w.phone}`, amount: w.amount })),
+                        ...totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: `${b.category} Cash`, amount: b.amount })),
+                      ],
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-emerald-300">Total Cash Collected</p>
                     <p className="text-xl font-bold font-mono text-emerald-400">
                       {formatPKR(totals.totalCashAll)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">All Cash sources</p>
+                    <p className="text-[11px] text-zinc-400">All Cash sources · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 flex items-center justify-center shrink-0">
                     <Banknote className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border border-sky-500/30 bg-sky-500/[0.04] flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border border-sky-500/30 bg-sky-500/[0.04] flex items-start justify-between gap-3 cursor-pointer hover:border-sky-400/70 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Total Scan Collected',
+                      total: totals.totalScanAll,
+                      rows: [
+                        ...totals.memberScan.map((p) => ({ label: p.fullName, sub: `Member Scan · ${p.memberId}`, amount: p.amount, receiptDataUrl: p.receiptDataUrl })),
+                        ...totals.walkInScan.map((w) => ({ label: w.customerName, sub: `Walk-in Scan · ${w.phone}`, amount: w.amount, receiptDataUrl: w.receiptDataUrl })),
+                        ...totals.bevScan.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: `${b.category} Scan`, amount: b.amount, receiptDataUrl: b.receiptDataUrl })),
+                      ],
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-sky-300">Total Scan Collected</p>
                     <p className="text-xl font-bold font-mono text-sky-300">
                       {formatPKR(totals.totalScanAll)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">All Scan sources</p>
+                    <p className="text-[11px] text-zinc-400">All Scan sources · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-300 flex items-center justify-center shrink-0">
                     <Wallet className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border border-red-500/30 bg-red-500/[0.04] flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border border-red-500/30 bg-red-500/[0.04] flex items-start justify-between gap-3 cursor-pointer hover:border-red-400/70 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Paid to Staff (Today)',
+                      total: totals.staffPaidSum,
+                      rows: totals.staffPayments.map((s) => ({ label: s.staffName, sub: s.phone, amount: s.amount })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-red-300">Paid to Staff</p>
                     <p className="text-xl font-bold font-mono text-red-400">
                       {formatPKR(totals.staffPaidSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">{totals.staffPayments.length} payouts</p>
+                    <p className="text-[11px] text-zinc-400">{totals.staffPayments.length} payouts · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 flex items-center justify-center shrink-0">
                     <UserMinus className="w-4 h-4" />
                   </div>
                 </div>
 
-                <div className="gym-card rounded-2xl p-5 border border-rose-500/30 bg-rose-500/[0.04] flex items-start justify-between gap-3">
+                <div
+                  className="gym-card rounded-2xl p-5 border border-rose-500/30 bg-rose-500/[0.04] flex items-start justify-between gap-3 cursor-pointer hover:border-rose-400/70 transition-colors"
+                  onClick={() =>
+                    setDetailPopup({
+                      title: 'Expenses',
+                      total: totals.expensesSum,
+                      rows: totals.expenses.map((e) => ({ label: e.description, sub: formatDisplayDate(e.expenseDate), amount: e.amount })),
+                    })
+                  }
+                >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-rose-300">Expenses</p>
                     <p className="text-xl font-bold font-mono text-rose-400">
                       {formatPKR(totals.expensesSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">{totals.expenses.length} expenses</p>
+                    <p className="text-[11px] text-zinc-400">{totals.expenses.length} expenses · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-300 flex items-center justify-center shrink-0">
                     <Receipt className="w-4 h-4" />
@@ -1325,8 +1458,8 @@ export function GrandTotalPage({
                 </div>
               </div>
 
-              {/* Overall Grand Total Banner + After Paid to Staff & Expenses */}
-              <div className="gym-card rounded-xl p-6 space-y-4">
+              {/* Overall Grand Total Banner (Combined adds Yesterday Paid to Staff to Cash ONLY here) */}
+              <div className="gym-card rounded-xl p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <p className="text-xs uppercase tracking-wider text-zinc-400">
@@ -1334,11 +1467,14 @@ export function GrandTotalPage({
                       {formatDisplayDate(effectiveTo)})
                     </p>
                     <p className="text-3xl font-bold font-mono text-white mt-1">
-                      {formatPKR(totals.grandTotal)}
+                      {formatPKR(totals.combinedGrandTotalWithYesterday)}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 mt-0.5">
+                      Includes Yesterday Paid to Staff (+{formatPKR(totals.yesterdayStaffSum)}) in Cash
                     </p>
                   </div>
                   <div className="text-xs font-mono text-zinc-300 space-y-1">
-                    <div>Cash: {formatPKR(totals.totalCashAll)}</div>
+                    <div>Cash: {formatPKR(totals.combinedCashWithYesterday)}</div>
                     <div>Scan: {formatPKR(totals.totalScanAll)}</div>
                   </div>
                 </div>
@@ -1364,6 +1500,98 @@ export function GrandTotalPage({
             </div>
           )}
         </>
+      )}
+
+      {/* Breakdown Detail Popup Modal */}
+      {detailPopup && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-xs p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDetailPopup(null)}
+        >
+          <div
+            className="w-full max-w-lg max-h-[85vh] flex flex-col gym-card rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-white font-display">{detailPopup.title}</h3>
+                <p className="text-xs font-mono text-emerald-400 mt-0.5">
+                  Total: {formatPKR(detailPopup.total)} ({detailPopup.rows.length} entries)
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailPopup(null)}
+                className="p-1.5 text-zinc-400 hover:text-white rounded-lg cursor-pointer"
+                aria-label="Close popup"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto rounded-xl border border-blue-400/15 bg-[#060B18] divide-y divide-white/8 min-h-[120px]">
+              {detailPopup.rows.length === 0 ? (
+                <p className="p-8 text-center text-xs text-zinc-400">No entries recorded.</p>
+              ) : (
+                detailPopup.rows.map((r, i) => (
+                  <div key={i} className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-white truncate">{r.label}</p>
+                      {r.sub && <p className="text-[11px] font-mono text-zinc-400">{r.sub}</p>}
+                    </div>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      {r.receiptDataUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptPreview(r.receiptDataUrl!)}
+                          className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer"
+                        >
+                          View Receipt
+                        </button>
+                      )}
+                      <span className="text-sm font-mono font-bold text-emerald-400">
+                        {formatPKR(r.amount)}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDetailPopup(null)}
+              className="w-full py-2.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-xl cursor-pointer"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Receipt Preview Lightbox */}
+      {receiptPreview && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setReceiptPreview(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setReceiptPreview(null)}
+            className="absolute top-4 right-4 p-2 rounded-lg bg-white/10 text-white cursor-pointer"
+            aria-label="Close receipt"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={receiptPreview}
+            alt="Payment Receipt"
+            className="max-w-full max-h-[85vh] rounded-xl border border-blue-400/30"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
       )}
     </div>
   );

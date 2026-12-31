@@ -59,20 +59,48 @@ export async function compressIdCardImage(file: File): Promise<CompressedIdCardR
 
   const img = await loadImageElement(rawDataUrl);
 
-  let quality = 0.76;
-  let imageDataUrl = renderResizedJpeg(img, 850, 620, quality);
-  while (imageDataUrl.length > 220000 && quality > 0.35) {
-    quality -= 0.12;
-    imageDataUrl = renderResizedJpeg(img, 760, 560, quality);
+  let quality = 0.88;
+  let imageDataUrl = renderResizedJpeg(img, 1200, 1200, quality);
+  while (imageDataUrl.length > 520000 && quality > 0.55) {
+    quality -= 0.08;
+    imageDataUrl = renderResizedJpeg(img, 1000, 1000, quality);
   }
 
-  const thumbDataUrl = renderResizedJpeg(img, 180, 130, 0.65);
+  const thumbDataUrl = renderResizedJpeg(img, 240, 240, 0.78);
 
   return {
     imageDataUrl,
     thumbDataUrl,
     mimeType: 'image/jpeg',
   };
+}
+
+/**
+ * Compresses a member profile picture with high clarity (crisp portrait quality).
+ */
+export async function compressProfilePicture(file: File): Promise<string> {
+  if (!file.type.startsWith('image/')) {
+    throw new Error('Please choose a valid image file (JPG, PNG, or WebP).');
+  }
+  if (file.size > 15 * 1024 * 1024) {
+    throw new Error('Image file is too large (max 15 MB).');
+  }
+
+  const rawDataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Failed to read image file.'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await loadImageElement(rawDataUrl);
+  let quality = 0.9;
+  let out = renderResizedJpeg(img, 1024, 1024, quality);
+  while (out.length > 600000 && quality > 0.6) {
+    quality -= 0.08;
+    out = renderResizedJpeg(img, 900, 900, quality);
+  }
+  return out;
 }
 
 /**

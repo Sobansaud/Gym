@@ -12,7 +12,7 @@ import {
   calculateStatusFromRenewal,
   getTodayStr,
 } from '../lib/dateUtils';
-import { compressIdCardImage } from '../lib/imageUtils';
+import { compressIdCardImage, compressProfilePicture } from '../lib/imageUtils';
 import {
   createMember,
   getMemberCard,
@@ -437,8 +437,8 @@ export function AddEditMemberPage({
                     const f = e.target.files?.[0];
                     if (!f) return;
                     try {
-                      const compressed = await compressIdCardImage(f);
-                      setProfilePicture(compressed.imageDataUrl || compressed.thumbDataUrl);
+                      const crispPhoto = await compressProfilePicture(f);
+                      setProfilePicture(crispPhoto);
                     } catch {
                       onNotify('error', 'Photo Error', 'Failed to process profile picture.');
                     }
@@ -554,7 +554,7 @@ export function AddEditMemberPage({
           <button
             type="submit"
             disabled={saving || imageProcessing}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-cyan-500 hover:bg-cyan-600 rounded-lg transition-colors disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 shadow-md shadow-blue-600/25 rounded-lg transition-all disabled:opacity-50 cursor-pointer"
           >
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
             <span>{mode === 'add' ? 'Save Member' : 'Update Member'}</span>

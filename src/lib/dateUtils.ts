@@ -139,9 +139,15 @@ export function getMonthLabel(year: number, monthIndex0: number): string {
 }
 
 export function formatWhatsAppPhone(rawPhone: string): string {
-  // Keep exact digits entered by admin/staff (do NOT force +92)
-  const digits = rawPhone.replace(/\D/g, '');
+  const trimmed = rawPhone.trim();
+  const digits = trimmed.replace(/\D/g, '');
+  if (!digits) return '';
+  // Explicit international prefix (+ or 00): keep exact country code
+  if (trimmed.startsWith('+')) return digits;
   if (digits.startsWith('00')) return digits.slice(2);
+  // Malaysian local format starting with 0 (e.g. 011-14338303, 017-8845738) -> 601114338303
+  if (digits.startsWith('0')) return `60${digits.slice(1)}`;
+  // Already includes country code (e.g. 6011..., 92300..., 5255..., 1269...)
   return digits;
 }
 
