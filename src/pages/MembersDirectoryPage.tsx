@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Search,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -25,11 +26,12 @@ import {
   isNewMemberActive,
   isWhatsAppOnCooldown,
 } from '../lib/dateUtils';
-import { Member, MembersDirectoryTab } from '../types/gym';
+import { Member, MembersDirectoryTab, UserRole } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
 import { WhatsAppReminderModal } from '../components/WhatsAppReminderModal';
 
 interface MembersDirectoryPageProps {
+  role?: UserRole;
   activeTab: MembersDirectoryTab;
   onTabChange: (tab: MembersDirectoryTab) => void;
   members: Member[];
@@ -41,6 +43,7 @@ interface MembersDirectoryPageProps {
 }
 
 export function MembersDirectoryPage({
+  role = 'admin',
   activeTab,
   onTabChange,
   members,
@@ -54,6 +57,7 @@ export function MembersDirectoryPage({
   const [search, setSearch] = useState('');
   const [inactiveSearch, setInactiveSearch] = useState('');
   const [waTarget, setWaTarget] = useState<Member | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<{ src: string; name: string } | null>(null);
   const [, setWaTick] = useState(0);
 
   // Expired tab: Daily vs Month Wise
@@ -134,7 +138,7 @@ export function MembersDirectoryPage({
         }
         return true;
       })
-      .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
+      .sort((a, b) => b.renewalDate.localeCompare(a.renewalDate));
   }, [members, expiredViewMode, selectedMonth, expiredSearch]);
 
   const expiredFeeSum = useMemo(
@@ -274,11 +278,18 @@ export function MembersDirectoryPage({
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
                           {avatarSrc ? (
-                            <img
-                              src={avatarSrc}
-                              alt={displayName}
-                              className="w-12 h-12 rounded-xl object-cover border border-white/15 shrink-0"
-                            />
+                            <button
+                              type="button"
+                              onClick={() => setPhotoPreview({ src: avatarSrc, name: displayName })}
+                              className="shrink-0 cursor-pointer rounded-xl overflow-hidden border border-white/15 hover:border-sky-400/60 transition-colors"
+                              title="Click to view photo"
+                            >
+                              <img
+                                src={avatarSrc}
+                                alt={displayName}
+                                className="w-12 h-12 object-cover"
+                              />
+                            </button>
                           ) : (
                             <div className="w-12 h-12 rounded-xl bg-white/5 border border-blue-400/15 flex items-center justify-center text-zinc-500 shrink-0">
                               <CreditCard className="w-5 h-5" />
@@ -291,7 +302,7 @@ export function MembersDirectoryPage({
                               </span>
                               {isNewSignup && (
                                 <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-amber-400 text-zinc-950 shadow-sm">
-                                  New
+                                  {/^\s*rejoin\b/i.test(member.fullName) ? 'Rejoin' : 'New'}
                                 </span>
                               )}
                             </div>
@@ -586,7 +597,7 @@ export function MembersDirectoryPage({
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {(() => {
+                        {role === 'admin' && (() => {
                           const onCooldown = isWhatsAppOnCooldown(member.memberId);
                           return (
                             <button
@@ -633,6 +644,30 @@ export function MembersDirectoryPage({
         onClose={() => setWaTarget(null)}
         onSent={() => setWaTick((t) => t + 1)}
       />
+
+      {photoPreview && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4"
+          onClick={() => setPhotoPreview(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setPhotoPreview(null)}
+            className="absolute top-4 right-4 p-2 rounded-lg bg-white/10 text-white cursor-pointer"
+            aria-label="Close photo preview"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <div className="text-center space-y-3" onClick={(e) => e.stopPropagation()}>
+            <img
+              src={photoPreview.src}
+              alt={photoPreview.name}
+              className="max-w-full max-h-[80vh] rounded-2xl border border-blue-400/30 shadow-2xl mx-auto"
+            />
+            <p className="text-sm font-semibold text-white">{photoPreview.name}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

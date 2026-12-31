@@ -23,7 +23,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
+import { addDaysToDateStr, formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
 import { compressIdCardImage } from '../lib/imageUtils';
 import {
   createBeverageSale,
@@ -39,6 +39,7 @@ import {
   deleteWalkInCustomer,
   deleteWalkInPromotion,
   fetchGrandTotal,
+  fetchStaffPaymentsByDate,
   fetchStock,
   fetchWalkInHistory,
   fetchWalkInPromotions,
@@ -117,6 +118,7 @@ export function PaymentsPage({
   const [beverageSales, setBeverageSales] = useState<BeverageSale[]>([]);
   const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
   const [staffPayments, setStaffPayments] = useState<StaffPayment[]>([]);
+  const [yesterdayStaff, setYesterdayStaff] = useState<StaffPayment[]>([]);
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [stockItems, setStockItems] = useState<StockItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -177,13 +179,16 @@ export function PaymentsPage({
   const [expenseAmount, setExpenseAmount] = useState<string>('');
   const [savingExpense, setSavingExpense] = useState<boolean>(false);
 
+  const yesterdayStr = addDaysToDateStr(todayStr, -1);
+
   const loadExtraData = useCallback(() => {
     Promise.all([
       fetchWalkInHistory().catch(() => []),
       fetchWalkInPromotions(effectiveDate).catch(() => []),
       fetchGrandTotal(effectiveDate, effectiveDate).catch(() => null),
       fetchStock(todayStr).catch(() => null),
-    ]).then(([hist, promos, gt, st]) => {
+      fetchStaffPaymentsByDate(yesterdayStr).catch(() => []),
+    ]).then(([hist, promos, gt, st, yStaff]) => {
       setWalkInHistory(hist);
       setPromotions(promos);
       if (gt) {
@@ -193,8 +198,9 @@ export function PaymentsPage({
       if (st) {
         setStockItems(st.items || []);
       }
+      setYesterdayStaff(yStaff);
     });
-  }, [effectiveDate, todayStr]);
+  }, [effectiveDate, todayStr, yesterdayStr]);
 
   useEffect(() => {
     setLoading(true);
@@ -568,7 +574,7 @@ export function PaymentsPage({
   const handleSaveExpense = async (e: React.FormEvent) => {
     e.preventDefault();
     const desc = expenseDesc.trim();
-    const amt = Math.max(0, Math.round(Number(expenseAmount) || 0));
+    const amt = Math.max(0, Math.round((Number(expenseAmount) || 0) * 100) / 100);
     if (!desc || amt <= 0) return;
     setSavingExpense(true);
     try {
@@ -1057,6 +1063,20 @@ export function PaymentsPage({
       {/* PAID TO STAFF TAB */}
       {activeTab === 'paid-to-staff' && (
         <div className="space-y-4">
+          {/* Yesterday Paid to Staff Summary Box (First) */}
+          <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-center justify-between gap-4">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-orange-300">
+                Yesterday Paid to Staff ({formatDisplayDate(yesterdayStr)})
+              </p>
+              <p className="text-xl font-bold font-mono text-orange-300">
+                {formatPKR(yesterdayStaff.reduce((s, p) => s + (p.amount || 0), 0))}
+              </p>
+              <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts recorded yesterday</p>
+            </div>
+            <Clock className="w-6 h-6 text-orange-300 shrink-0" />
+          </div>
+
           <form onSubmit={handleSaveStaffPayment} className="gym-card rounded-xl p-5 space-y-3">
             <h3 className="text-sm font-semibold text-white font-display">Add Paid to Staff</h3>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -1091,7 +1111,7 @@ export function PaymentsPage({
             <h3 className="text-sm font-semibold text-white font-display">Add Expense</h3>
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
               <div className="md:col-span-7"><input type="text" required value={expenseDesc} onChange={(e) => setExpenseDesc(e.target.value)} placeholder="What was the expense for?" className="w-full px-3 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
-              <div className="md:col-span-3"><input type="number" min={1} required value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} placeholder="Amount (RM)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
+              <div className="md:col-span-3"><input type="number" step="0.01" min="0.01" required value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} placeholder="Amount (RM, e.g. 12.50)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
               <div className="md:col-span-2"><button type="submit" disabled={savingExpense} className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-sm font-semibold rounded-xl cursor-pointer">{editingExpense ? 'Update' : 'Add'}</button></div>
             </div>
           </form>

@@ -48,6 +48,7 @@ export function MemberProfilePage({
   const [loadingCard, setLoadingCard] = useState<boolean>(false);
   const [uploadingCard, setUploadingCard] = useState<boolean>(false);
   const [lightboxOpen, setLightboxOpen] = useState<boolean>(false);
+  const [profilePhotoOpen, setProfilePhotoOpen] = useState<boolean>(false);
 
   useEffect(() => {
     let active = true;
@@ -219,11 +220,18 @@ export function MemberProfilePage({
               <div>
                 <dt className="text-xs text-slate-400">Profile Photo</dt>
                 <dd className="mt-1">
-                  <img
-                    src={member.profilePicture}
-                    alt={member.fullName}
-                    className="w-16 h-16 rounded-full object-cover border border-blue-400/40"
-                  />
+                  <button
+                    type="button"
+                    onClick={() => setProfilePhotoOpen(true)}
+                    className="cursor-pointer rounded-full overflow-hidden border border-blue-400/40 hover:border-sky-300 transition-colors"
+                    title="Click to view profile photo"
+                  >
+                    <img
+                      src={member.profilePicture}
+                      alt={member.fullName}
+                      className="w-16 h-16 object-cover"
+                    />
+                  </button>
                 </dd>
               </div>
             )}
@@ -299,6 +307,31 @@ export function MemberProfilePage({
           adminUid={adminUid}
           onNotify={onNotify}
         />
+      )}
+
+      {/* Lightbox for Full Profile Photo */}
+      {profilePhotoOpen && member.profilePicture && (
+        <div
+          className="fixed inset-0 z-50 bg-black/90 flex items-center justify-center p-4"
+          onClick={() => setProfilePhotoOpen(false)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setProfilePhotoOpen(false)}
+            className="absolute top-4 right-4 p-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+            aria-label="Close profile photo"
+          >
+            <X className="w-5 h-5" />
+          </button>
+          <img
+            src={member.profilePicture}
+            alt={member.fullName}
+            className="max-w-full max-h-[85vh] rounded-2xl border border-blue-400/30 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
       )}
 
       {/* Fullscreen Lightbox for ID Card */}

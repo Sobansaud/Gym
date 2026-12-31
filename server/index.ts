@@ -441,7 +441,7 @@ app.patch('/api/members/:memberId/renew', async (req, res) => {
   try {
     await client.query('BEGIN');
     const todayStr = new Date().toISOString().slice(0, 10);
-    const nextStatus = renewalDate < todayStr ? 'Expired' : 'Active';
+    const nextStatus = renewalDate < todayStr ? 'Inactive' : 'Active';
     const fee = Math.round(Number(monthlyFee) || 0);
     const result = await client.query(
       `UPDATE members SET
@@ -761,8 +761,10 @@ app.post('/api/member-payments', async (req, res) => {
     }
 
     const memberFee = Number(memRes.rows[0].monthly_fee || 0);
-    // Calculate renewal directly from payment date (e.g. 30 Dec + 1 mo = 30 Jan, 30 Dec + 3 mo = 30 Mar)
-    const nextRenewal = addMonthsStr(date, monthsCount);
+    const oldRenewal = String(memRes.rows[0].renewal_date || '');
+    // Always extend from the member's OLD renewal date (whether paying early OR 1-2 days late)
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(oldRenewal) ? oldRenewal : date;
+    const nextRenewal = addMonthsStr(baseDate, monthsCount);
 
     await client.query(
       `UPDATE members SET
@@ -1437,11 +1439,11 @@ app.get('/api/expenses', async (req, res) => {
   }
 });
 
-// Add expense
+// Add expense (supports decimals/cents)
 app.post('/api/expenses', async (req, res) => {
   const { description, amount, expenseDate } = req.body;
   const desc = String(description || '').trim();
-  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
   const date = expenseDate || new Date().toISOString().slice(0, 10);
 
   if (!desc) {
@@ -1462,12 +1464,12 @@ app.post('/api/expenses', async (req, res) => {
   }
 });
 
-// Update expense
+// Update expense (supports decimals/cents)
 app.put('/api/expenses/:id', async (req, res) => {
   const id = Number(req.params.id);
   const { description, amount } = req.body;
   const desc = String(description || '').trim();
-  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
 
   if (!desc) {
     res.status(400).json({ error: 'Expense description is required.' });

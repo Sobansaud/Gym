@@ -1053,8 +1053,21 @@ export function GrandTotalPage({
                 </div>
               )}
 
-              {/* Breakdown Grid including Paid to Staff & Expenses */}
+              {/* Breakdown Grid — Yesterday Paid to Staff FIRST */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-orange-300">Yesterday Paid to Staff</p>
+                    <p className="text-xl font-bold font-mono text-orange-300">
+                      {formatPKR(totals.yesterdayStaffSum)}
+                    </p>
+                    <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})</p>
+                  </div>
+                  <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                </div>
+
                 <div className="gym-card rounded-2xl p-5 border-l-2 border-l-emerald-400/70 flex items-start justify-between gap-3">
                   <div className="space-y-1">
                     <p className="text-xs font-medium text-zinc-400">Members Cash</p>
@@ -1169,19 +1182,6 @@ export function GrandTotalPage({
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 flex items-center justify-center shrink-0">
                     <UserMinus className="w-4 h-4" />
-                  </div>
-                </div>
-
-                <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3">
-                  <div className="space-y-1">
-                    <p className="text-xs font-semibold text-orange-300">Yesterday Staff Pay</p>
-                    <p className="text-xl font-bold font-mono text-orange-300">
-                      {formatPKR(totals.yesterdayStaffSum)}
-                    </p>
-                    <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})</p>
-                  </div>
-                  <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
-                    <Clock className="w-4 h-4" />
                   </div>
                 </div>
 

@@ -86,16 +86,25 @@ export function PaymentDatePage({
   }, [allPayments, currentMonthKey]);
 
   const categorized = useMemo(() => {
-    const activePool = members.filter((m) => m.status !== 'Inactive');
+    const activePool = members.filter((m) => m.status !== 'Expired');
 
     const tomorrow = activePool.filter((m) => m.renewalDate === tomorrowStr);
     const today = activePool.filter((m) => m.renewalDate === todayStr);
+    // Due Already: maximum 5 days past due (do not show 1-month-old expired members)
     const pastDue = activePool
-      .filter((m) => m.renewalDate < todayStr)
-      .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
+      .filter((m) => {
+        const days = getDaysUntil(m.renewalDate, todayStr);
+        return days < 0 && days >= -5;
+      })
+      .sort((a, b) => b.renewalDate.localeCompare(a.renewalDate));
 
     const alreadyPaid = members.filter((m) => paidThisMonthSet.has(m.memberId));
-    const unpaid = activePool.filter((m) => !paidThisMonthSet.has(m.memberId));
+    // Unpaid: only show members whose renewal date is within 30 days (not 2-3 months out)
+    const unpaid = activePool.filter((m) => {
+      if (paidThisMonthSet.has(m.memberId)) return false;
+      const days = getDaysUntil(m.renewalDate, todayStr);
+      return days <= 30;
+    });
 
     return { tomorrow, today, pastDue, alreadyPaid, unpaid };
   }, [members, tomorrowStr, todayStr, paidThisMonthSet]);

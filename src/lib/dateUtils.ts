@@ -63,7 +63,7 @@ export function calculateStatusFromRenewal(
   renewalDate: string,
   todayStr: string = getTodayStr()
 ): MembershipStatus {
-  return renewalDate < todayStr ? 'Expired' : 'Active';
+  return renewalDate < todayStr ? 'Inactive' : 'Active';
 }
 
 export function isExpiringSoon(
@@ -89,7 +89,8 @@ export function formatDisplayDate(dateStr: string): string {
 
 export function formatPKR(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;
-  return `${safe.toLocaleString('en-US')} RM`;
+  const hasDecimals = Math.abs(safe % 1) > 0.0001;
+  return `${safe.toLocaleString('en-US', hasDecimals ? { minimumFractionDigits: 2, maximumFractionDigits: 2 } : undefined)} RM`;
 }
 
 export interface CalendarCell {
@@ -162,24 +163,25 @@ export function markWhatsAppSent(memberId: string): void {
 }
 
 /**
- * A member is considered "New" during their first month from startDate.
- * Once today >= addMonthsToDateStr(startDate, 1), the highlight and leading "New " prefix are removed.
+ * A member is considered "New" or "Rejoin" during their first month from startDate
+ * ONLY when their name starts with "New" or "Rejoin" (case-insensitive).
+ * Once today >= addMonthsToDateStr(startDate, 1), the highlight and prefix are removed.
  */
 export function isNewMemberActive(startDate: string, fullName: string, todayStr: string = getTodayStr()): boolean {
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return false;
   const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
   if (todayStr >= oneMonthAfterStart) return false;
-  return /^\s*new\b/i.test(fullName);
+  return /^\s*(new|rejoin)\b/i.test(fullName);
 }
 
 /**
- * Strips leading "New " / "nEw " from a member's name once 1 month has passed since startDate.
+ * Strips leading "New " / "Rejoin " from a member's name once 1 month has passed since startDate.
  */
 export function getMemberDisplayName(fullName: string, startDate: string, todayStr: string = getTodayStr()): string {
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return fullName;
   const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
   if (todayStr >= oneMonthAfterStart) {
-    return fullName.replace(/^\s*new\s+/i, '');
+    return fullName.replace(/^\s*(new|rejoin)\s+/i, '');
   }
   return fullName;
 }

@@ -119,10 +119,12 @@ export async function ensureSchema(): Promise<void> {
     CREATE TABLE IF NOT EXISTS expenses (
       id SERIAL PRIMARY KEY,
       description VARCHAR(200) NOT NULL,
-      amount INTEGER NOT NULL CHECK (amount >= 0),
+      amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
       expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE expenses ALTER COLUMN amount TYPE NUMERIC(10, 2) USING amount::numeric(10, 2);
 
     CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date);
 

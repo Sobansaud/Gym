@@ -166,10 +166,12 @@ export function MembersHubPage({
           onSaved={() => {
             onSetMemberToEdit(null);
             onTabChange('edit-member');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onCancel={() => {
             onSetMemberToEdit(null);
             onTabChange('edit-member');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onNotify={onNotify}
         />

@@ -65,8 +65,8 @@ function GymManagementShell({
   role: UserRole;
   onExitPortal: () => void;
 }) {
-  const [activeNav, setActiveNav] = useState<NavSection>('members-hub');
-  const [prevNav, setPrevNav] = useState<NavSection>('members-hub');
+  const [activeNav, setActiveNav] = useState<NavSection>('members-directory');
+  const [prevNav, setPrevNav] = useState<NavSection>('members-directory');
 
   const [hubTab, setHubTab] = useState<MembersHubTab>('add-member');
   const [directoryTab, setDirectoryTab] = useState<MembersDirectoryTab>('total-members');
@@ -276,6 +276,7 @@ function GymManagementShell({
 
           {activeNav === 'members-directory' && (
             <MembersDirectoryPage
+              role={role}
               activeTab={directoryTab}
               onTabChange={setDirectoryTab}
               members={members}
