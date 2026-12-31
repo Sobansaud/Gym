@@ -895,42 +895,184 @@ export function GrandTotalPage({
             </div>
           )}
 
-          {/* TAB H: Yesterday Staff Pay */}
+          {/* TAB H: Yesterday Staff Pay (Editable by Admin) */}
           {activeTab === 'yesterday-staff-pay' && (
-            <div className="gym-card rounded-xl overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
-                <span className="text-sm font-semibold text-white">
-                  Yesterday Staff Pay — {formatDisplayDate(yesterdayStr)} ({yesterdayStaff.length})
-                </span>
-                <span className="text-sm font-mono font-bold text-red-400">
-                  -{formatPKR(totals.yesterdayStaffSum)}
-                </span>
-              </div>
-              {yesterdayStaff.length === 0 ? (
-                <p className="p-8 text-center text-xs text-zinc-400">
-                  No staff payouts were recorded yesterday ({formatDisplayDate(yesterdayStr)}).
-                </p>
-              ) : (
-                <div className="divide-y divide-white/8">
-                  {yesterdayStaff.map((sp) => (
-                    <div
-                      key={sp.id}
-                      className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
-                    >
-                      <div className="flex flex-wrap items-center gap-3">
-                        <span className="text-sm font-semibold text-white">{sp.staffName}</span>
-                        <span className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400">
-                          <Phone className="w-3 h-3" />
-                          {sp.phone}
-                        </span>
-                      </div>
-                      <span className="text-sm font-mono font-bold text-red-400">
-                        {formatPKR(sp.amount)}
-                      </span>
+            <div className="space-y-4">
+              {role === 'admin' && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const name = staffName.trim();
+                    const phone = staffPhone.trim();
+                    const amt = Math.max(0, Math.round(Number(staffAmount) || 0));
+                    if (!name || !phone || amt <= 0) {
+                      onNotify('error', 'Missing Fields', 'Enter staff name, phone, and amount.');
+                      return;
+                    }
+                    setSavingStaff(true);
+                    try {
+                      if (editingStaff) {
+                        await updateStaffPayment(editingStaff.id, {
+                          staffName: name,
+                          phone,
+                          amount: amt,
+                          paymentDate: editingStaff.paymentDate,
+                        });
+                        onNotify('success', 'Yesterday Staff Pay Updated', `${name} · ${formatPKR(amt)}`);
+                        setEditingStaff(null);
+                      } else {
+                        await createStaffPayment({
+                          staffName: name,
+                          phone,
+                          amount: amt,
+                          paymentDate: yesterdayStr,
+                        });
+                        onNotify('success', 'Yesterday Staff Pay Added', `${name} · ${formatPKR(amt)}`);
+                      }
+                      setStaffName('');
+                      setStaffPhone('');
+                      setStaffAmount('');
+                      loadGrandTotal();
+                    } catch (err) {
+                      onNotify('error', 'Save Failed', err instanceof Error ? err.message : String(err));
+                    } finally {
+                      setSavingStaff(false);
+                    }
+                  }}
+                  className="gym-card rounded-xl p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-white font-display">
+                      {editingStaff
+                        ? `Edit Yesterday Staff Pay · ${editingStaff.staffName}`
+                        : `Add Yesterday Staff Pay (${formatDisplayDate(yesterdayStr)})`}
+                    </h3>
+                    {editingStaff && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingStaff(null);
+                          setStaffName('');
+                          setStaffPhone('');
+                          setStaffAmount('');
+                        }}
+                        className="text-xs text-zinc-400 hover:text-white cursor-pointer"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="md:col-span-4">
+                      <label className="block text-xs text-zinc-300 mb-1">Staff Name *</label>
+                      <input
+                        type="text"
+                        required
+                        value={staffName}
+                        onChange={(e) => setStaffName(e.target.value)}
+                        placeholder="Staff name"
+                        className="w-full px-3 py-2 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white"
+                      />
                     </div>
-                  ))}
-                </div>
+                    <div className="md:col-span-3">
+                      <label className="block text-xs text-zinc-300 mb-1">Phone *</label>
+                      <input
+                        type="tel"
+                        required
+                        value={staffPhone}
+                        onChange={(e) => setStaffPhone(e.target.value)}
+                        placeholder="011-1235678"
+                        className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-3">
+                      <label className="block text-xs text-zinc-300 mb-1">Amount (RM) *</label>
+                      <input
+                        type="number"
+                        min={1}
+                        required
+                        value={staffAmount}
+                        onChange={(e) => setStaffAmount(e.target.value)}
+                        placeholder="Amount"
+                        className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <button
+                        type="submit"
+                        disabled={savingStaff}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold rounded-xl cursor-pointer"
+                      >
+                        {savingStaff ? <Loader2 className="w-4 h-4 animate-spin" /> : editingStaff ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                        <span>{editingStaff ? 'Update' : 'Add'}</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
               )}
+
+              <div className="gym-card rounded-xl overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-blue-400/15 flex items-center justify-between">
+                  <span className="text-sm font-semibold text-white">
+                    Yesterday Staff Pay — {formatDisplayDate(yesterdayStr)} ({yesterdayStaff.length})
+                  </span>
+                  <span className="text-sm font-mono font-bold text-red-400">
+                    -{formatPKR(totals.yesterdayStaffSum)}
+                  </span>
+                </div>
+                {yesterdayStaff.length === 0 ? (
+                  <p className="p-8 text-center text-xs text-zinc-400">
+                    No staff payouts were recorded yesterday ({formatDisplayDate(yesterdayStr)}).
+                  </p>
+                ) : (
+                  <div className="divide-y divide-white/8">
+                    {yesterdayStaff.map((sp) => (
+                      <div
+                        key={sp.id}
+                        className="px-5 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                      >
+                        <div className="flex flex-wrap items-center gap-3">
+                          <span className="text-sm font-semibold text-white">{sp.staffName}</span>
+                          <span className="inline-flex items-center gap-1 text-xs font-mono text-zinc-400">
+                            <Phone className="w-3 h-3" />
+                            {sp.phone}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2.5">
+                          <span className="text-sm font-mono font-bold text-red-400">
+                            {formatPKR(sp.amount)}
+                          </span>
+                          {role === 'admin' && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingStaff(sp);
+                                  setStaffName(sp.staffName);
+                                  setStaffPhone(sp.phone);
+                                  setStaffAmount(String(sp.amount));
+                                }}
+                                className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                                aria-label="Edit yesterday staff payment"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStaffPayment(sp.id)}
+                                className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                                aria-label="Delete yesterday staff payment"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           )}
 
@@ -1055,13 +1197,26 @@ export function GrandTotalPage({
 
               {/* Breakdown Grid — Yesterday Paid to Staff FIRST */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3">
+                <div
+                  className={`gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-start justify-between gap-3 ${
+                    role === 'admin' ? 'cursor-pointer hover:border-orange-400/60 transition-colors' : ''
+                  }`}
+                  onClick={() => {
+                    if (role === 'admin') onTabChange('yesterday-staff-pay');
+                  }}
+                >
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-orange-300">Yesterday Paid to Staff</p>
+                    <p className="text-xs font-semibold text-orange-300 flex items-center gap-1.5">
+                      <span>Yesterday Paid to Staff</span>
+                      {role === 'admin' && <Pencil className="w-3 h-3 text-orange-300/80" />}
+                    </p>
                     <p className="text-xl font-bold font-mono text-orange-300">
                       {formatPKR(totals.yesterdayStaffSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})</p>
+                    <p className="text-[11px] text-zinc-400">
+                      {yesterdayStaff.length} payouts ({formatDisplayDate(yesterdayStr)})
+                      {role === 'admin' ? ' · Click to edit' : ''}
+                    </p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-orange-500/15 border border-orange-500/30 text-orange-300 flex items-center justify-center shrink-0">
                     <Clock className="w-4 h-4" />
