@@ -169,7 +169,26 @@ export async function ensureSchema(): Promise<void> {
       is_custom BOOLEAN NOT NULL DEFAULT FALSE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS app_migrations (
+      name VARCHAR(100) PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
+
+  // One-time migration: shift legacy auto-expired members into Inactive
+  // so future manual "Expired" marks stay Expired permanently.
+  const mig = await pool.query(
+    "SELECT 1 FROM app_migrations WHERE name = 'shift_expired_to_inactive_v1'"
+  );
+  if (!mig.rowCount) {
+    await pool.query(
+      "UPDATE members SET status = 'Inactive', updated_at = NOW() WHERE status = 'Expired'"
+    );
+    await pool.query(
+      "INSERT INTO app_migrations (name) VALUES ('shift_expired_to_inactive_v1')"
+    );
+  }
 
   // Seed default stock items if empty
   const monthKey = new Date().toISOString().slice(0, 7);
