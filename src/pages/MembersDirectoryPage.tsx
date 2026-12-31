@@ -460,6 +460,14 @@ export function MembersDirectoryPage({
                           <Eye className="w-3.5 h-3.5" />
                           <span>View</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onMarkExpired(member)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Expired</span>
+                        </button>
                       </div>
                     </div>
                   );
