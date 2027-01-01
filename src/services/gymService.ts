@@ -176,6 +176,9 @@ export async function createMember(
     }),
   });
   emitMembersChanged();
+  if (input.paymentMethod === 'Cash' || input.paymentMethod === 'Scan') {
+    emitPaymentsChanged();
+  }
   return created;
 }
 

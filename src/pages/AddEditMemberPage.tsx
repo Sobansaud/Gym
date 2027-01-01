@@ -68,6 +68,7 @@ export function AddEditMemberPage({
   const [note, setNote] = useState<string>(memberToEdit?.note || '');
   const [language, setLanguage] = useState<MemberLanguage>(memberToEdit?.language || 'English');
   const [doorAccess, setDoorAccess] = useState<DoorAccessMethod>(memberToEdit?.doorAccess || 'Face ID');
+  const [paymentMethod, setPaymentMethod] = useState<'Cash' | 'Scan' | 'None'>('Cash');
   const [startDate, setStartDate] = useState<string>(memberToEdit?.startDate || today);
   const [durationMonths, setDurationMonths] = useState<number>(1);
   const [renewalDate, setRenewalDate] = useState<string>(
@@ -185,6 +186,12 @@ export function AddEditMemberPage({
       note: note.trim(),
       language,
       doorAccess,
+      ...(mode === 'add'
+        ? {
+            paymentMethod,
+            firstPaymentAmount: firstMonthTotal,
+          }
+        : {}),
       startDate: startDate || today,
       renewalDate: mode === 'edit' && memberToEdit ? renewalDate : addMonthsToDateStr(startDate || today, durationMonths),
       status,
@@ -442,6 +449,25 @@ export function AddEditMemberPage({
               <option value="Not Yet">Not Yet</option>
             </select>
           </div>
+
+          {/* Payment Method (Add mode only — syncs to Today's Member Cash / Scan) */}
+          {mode === 'add' && (
+            <div>
+              <label htmlFor="newMemberPayMethod" className="block text-xs font-medium text-slate-300 mb-1.5">
+                Payment Method <span className="text-zinc-500">(Syncs to Today&apos;s Payments)</span>
+              </label>
+              <select
+                id="newMemberPayMethod"
+                value={paymentMethod}
+                onChange={(e) => setPaymentMethod(e.target.value as 'Cash' | 'Scan' | 'None')}
+                className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+              >
+                <option value="Cash">Cash</option>
+                <option value="Scan">Scan</option>
+                <option value="None">Not Paid Yet</option>
+              </select>
+            </div>
+          )}
 
           {/* Optional Member Profile Picture */}
           <div className="md:col-span-2 flex flex-wrap items-center gap-4 p-3.5 rounded-xl bg-[#090F1D] border border-blue-400/15">

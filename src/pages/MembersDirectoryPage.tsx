@@ -94,21 +94,31 @@ export function MembersDirectoryPage({
     return { totalActive: active, inactive, expired: expiredInMonth, expiredTotal };
   }, [members, todayStr, selectedMonth]);
 
-  // Tab 1: Total Members (Active only)
+  // Tab 1: Total Members (Active only — New/Rejoin at top, then date-wise)
   const filteredTotalMembers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return members.filter((m) => {
-      const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
-      if (eff !== 'Active') return false;
-      if (q) {
-        const hit =
-          m.fullName.toLowerCase().includes(q) ||
-          m.memberId.toLowerCase().includes(q) ||
-          m.phone.toLowerCase().includes(q);
-        if (!hit) return false;
-      }
-      return true;
-    });
+    return members
+      .filter((m) => {
+        const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+        if (eff !== 'Active') return false;
+        if (q) {
+          const hit =
+            m.fullName.toLowerCase().includes(q) ||
+            m.memberId.toLowerCase().includes(q) ||
+            m.phone.toLowerCase().includes(q);
+          if (!hit) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const aNew = isNewMemberActive(a.startDate, a.fullName, todayStr) ? 0 : 1;
+        const bNew = isNewMemberActive(b.startDate, b.fullName, todayStr) ? 0 : 1;
+        if (aNew !== bNew) return aNew - bNew;
+        // Then date-wise (newest start date first)
+        const byDate = b.startDate.localeCompare(a.startDate);
+        if (byDate !== 0) return byDate;
+        return b.memberId.localeCompare(a.memberId);
+      });
   }, [members, search, todayStr]);
 
   // Tab 2: Inactive Members (auto-inactive after 12:00 AM midnight when renewalDate < todayStr without payment)
@@ -285,7 +295,7 @@ export function MembersDirectoryPage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search active members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-500/70 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -453,7 +463,7 @@ export function MembersDirectoryPage({
               value={inactiveSearch}
               onChange={(e) => setInactiveSearch(e.target.value)}
               placeholder="Search inactive members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-500/70 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 
@@ -591,7 +601,7 @@ export function MembersDirectoryPage({
 
               {expiredMode === 'monthly' && (
                 <div className="flex items-center gap-2">
-                  <label htmlFor="expired-month" className="text-xs text-zinc-400">
+                  <label htmlFor="expired-month" className="text-xs text-zinc-300 font-medium">
                     Expiry Month:
                   </label>
                   <input
@@ -599,7 +609,7 @@ export function MembersDirectoryPage({
                     type="month"
                     value={selectedMonth}
                     onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none"
+                    className="px-3.5 py-1.5 text-xs font-mono font-semibold bg-gradient-to-r from-blue-600/30 to-sky-500/20 border border-blue-400/70 hover:border-sky-300 rounded-lg text-sky-100 cursor-pointer focus:outline-none focus:border-sky-300"
                   />
                 </div>
               )}
@@ -613,7 +623,7 @@ export function MembersDirectoryPage({
                   value={expiredSearch}
                   onChange={(e) => setExpiredSearch(e.target.value)}
                   placeholder="Search expired..."
-                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none"
+                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-500/70 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
                 />
               </div>
               <div className="text-xs font-mono text-zinc-200 bg-white/5 border border-white/15 px-3 py-1.5 rounded-lg">
@@ -721,7 +731,7 @@ export function MembersDirectoryPage({
               value={newMemberSearch}
               onChange={(e) => setNewMemberSearch(e.target.value)}
               placeholder="Search New / Rejoin members..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-500/70 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
             />
           </div>
 

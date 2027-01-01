@@ -181,20 +181,42 @@ export function AttendanceHubPage({
         </div>
       </div>
 
-      {/* Summary Strip */}
+      {/* Summary Strip (Present & Absent clickable filters, Total Members unclickable) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-slate-400">Present · {formatDisplayDate(selectedDate)}</p>
+        <button
+          type="button"
+          onClick={() => setFilterMode((prev) => (prev === 'Present' ? 'all' : 'Present'))}
+          className={`text-left rounded-xl p-4 flex sm:block items-center justify-between transition-all cursor-pointer border ${
+            filterMode === 'Present'
+              ? 'bg-emerald-500/15 border-emerald-400/70 shadow-sm'
+              : 'bg-[#12141A] border-blue-400/15 hover:border-emerald-400/40'
+          }`}
+        >
+          <p className="text-xs text-slate-300">
+            Present · {formatDisplayDate(selectedDate)}
+            {filterMode === 'Present' ? ' (Active)' : ''}
+          </p>
           <p className="text-2xl font-bold text-emerald-400 font-mono tabular-nums sm:mt-1">
             {summary.present}
           </p>
-        </div>
-        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
-          <p className="text-xs text-slate-400">Absent / Unmarked · {formatDisplayDate(selectedDate)}</p>
+        </button>
+        <button
+          type="button"
+          onClick={() => setFilterMode((prev) => (prev === 'Absent' ? 'all' : 'Absent'))}
+          className={`text-left rounded-xl p-4 flex sm:block items-center justify-between transition-all cursor-pointer border ${
+            filterMode === 'Absent'
+              ? 'bg-red-500/15 border-red-400/70 shadow-sm'
+              : 'bg-[#12141A] border-blue-400/15 hover:border-red-400/40'
+          }`}
+        >
+          <p className="text-xs text-slate-300">
+            Absent / Unmarked · {formatDisplayDate(selectedDate)}
+            {filterMode === 'Absent' ? ' (Active)' : ''}
+          </p>
           <p className="text-2xl font-bold text-red-400 font-mono tabular-nums sm:mt-1">
             {summary.absent}
           </p>
-        </div>
+        </button>
         <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
           <p className="text-xs text-slate-400">Total Members</p>
           <p className="text-2xl font-bold text-slate-200 font-mono tabular-nums sm:mt-1">
@@ -212,7 +234,7 @@ export function AttendanceHubPage({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Search member by name, ID, or phone..."
-            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#090E17] border border-blue-400/15 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-cyan-500"
+            className="w-full pl-10 pr-3.5 py-2 text-sm bg-[#090E17] border border-blue-500/70 rounded-lg text-white placeholder:text-slate-400 focus:outline-none focus:border-blue-400"
           />
         </div>
 

@@ -360,6 +360,65 @@ export async function ensureSchema(): Promise<void> {
     );
   }
 
+  // One-time migration v2: force-recompute renewal_date for ALL members who have
+  // renewal payments so day-of-month ALWAYS matches start_date (fixes MEM-135, MEM-103, MEM-199, MEM-202, etc.)
+  const renewFixV2 = await pool.query(
+    "SELECT 1 FROM app_migrations WHERE name = 'fix_renewal_anchor_v2'"
+  );
+  if (!renewFixV2.rowCount) {
+    const payRows = await pool.query(
+      `SELECT member_id, note FROM member_payments
+       WHERE COALESCE(note, '') NOT ILIKE 'Pending Cleared%'
+         AND COALESCE(note, '') NOT ILIKE 'Partial Pending Paid%'`
+    );
+    const monthsByMember = new Map<string, number>();
+    for (const p of payRows.rows) {
+      const mId = String(p.member_id);
+      const match = String(p.note || '').match(/\((\d+)\s+months?\)/i);
+      const mCount = match ? Math.max(1, Number(match[1])) : 1;
+      monthsByMember.set(mId, (monthsByMember.get(mId) || 0) + mCount);
+    }
+
+    const toDateStr = (v: unknown) =>
+      v instanceof Date ? v.toISOString().slice(0, 10) : String(v || '').slice(0, 10);
+    const addAnchored = (startStr: string, months: number) => {
+      const [sy, sm, sd] = startStr.split('-').map(Number);
+      const dt = new Date(sy, (sm || 1) - 1 + months, 1);
+      const maxD = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+      const day = Math.min(sd || 1, maxD);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    };
+
+    const allMems = await pool.query('SELECT member_id, start_date, renewal_date FROM members');
+    let fixedCount = 0;
+    for (const m of allMems.rows) {
+      const startStr = toDateStr(m.start_date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr)) continue;
+      const paidMonths = monthsByMember.get(String(m.member_id)) || 0;
+      if (paidMonths > 0) {
+        const expectedRenewal = addAnchored(startStr, 1 + paidMonths);
+        const curRenewal = toDateStr(m.renewal_date);
+        if (curRenewal !== expectedRenewal) {
+          await pool.query(
+            'UPDATE members SET renewal_date = $2, updated_at = NOW() WHERE member_id = $1',
+            [m.member_id, expectedRenewal]
+          );
+          await pool.query(
+            `UPDATE member_payments
+             SET note = REGEXP_REPLACE(note, 'Renewed until \\d{4}-\\d{2}-\\d{2}', 'Renewed until ' || $2)
+             WHERE member_id = $1 AND note LIKE 'Renewed until %'`,
+            [m.member_id, expectedRenewal]
+          );
+          fixedCount++;
+        }
+      }
+    }
+    console.log(`[migration] fix_renewal_anchor_v2 updated ${fixedCount} member(s).`);
+    await pool.query(
+      "INSERT INTO app_migrations (name) VALUES ('fix_renewal_anchor_v2')"
+    );
+  }
+
   // Seed default stock items if empty
   const monthKey = new Date().toISOString().slice(0, 7);
   const existingStock = await pool.query('SELECT COUNT(*)::int AS cnt FROM stock_items');

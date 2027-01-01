@@ -913,7 +913,7 @@ export function PaymentsPage({
                   value={walkInSearchQuery}
                   onChange={(e) => setWalkInSearchQuery(e.target.value)}
                   placeholder="Search returning walk-in..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-500/70 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
                 />
                 {matchingWalkInHistory.length > 0 && (
                   <div className="absolute z-30 left-0 right-0 mt-1 rounded-xl bg-[#0D162C] border border-blue-400/30 shadow-xl overflow-hidden">

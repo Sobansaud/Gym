@@ -102,6 +102,8 @@ export interface Member {
   note?: string;
   language?: MemberLanguage;
   doorAccess?: DoorAccessMethod;
+  paymentMethod?: WalkInPaymentMethod | 'None';
+  firstPaymentAmount?: number;
   startDate: string; // YYYY-MM-DD
   renewalDate: string; // YYYY-MM-DD
   status: MembershipStatus;
@@ -126,6 +128,8 @@ export interface MemberFormInput {
   note?: string;
   language?: MemberLanguage;
   doorAccess?: DoorAccessMethod;
+  paymentMethod?: WalkInPaymentMethod | 'None';
+  firstPaymentAmount?: number;
   startDate: string;
   renewalDate: string;
   status: MembershipStatus;

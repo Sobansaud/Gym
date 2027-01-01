@@ -95,6 +95,8 @@ app.post('/api/members', async (req, res) => {
     note = '',
     language = 'English',
     doorAccess = 'Face ID',
+    paymentMethod,
+    firstPaymentAmount,
     startDate,
     renewalDate,
     status,
@@ -187,8 +189,31 @@ app.post('/api/members', async (req, res) => {
       const pendingAmt = numMatch ? Math.max(0, Number(numMatch[0])) : 0;
       await client.query(
         `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
-         VALUES ($1, $2, $3, 'Cash')`,
-        [id, pendingAmt, trimmedNote]
+         VALUES ($1, $2, $3, $4)`,
+        [id, pendingAmt, trimmedNote, paymentMethod === 'Scan' ? 'Scan' : 'Cash']
+      );
+    }
+
+    // Auto-record first payment in Today's Member Cash / Scan when adding a new member
+    if (paymentMethod === 'Cash' || paymentMethod === 'Scan') {
+      const payAmt = Math.max(
+        0,
+        Math.round(
+          Number(firstPaymentAmount !== undefined ? firstPaymentAmount : feeVal) || 0
+        )
+      );
+      const todayPayDate = new Date().toISOString().slice(0, 10);
+      await client.query(
+        `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note, receipt_data_url)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          id,
+          payAmt,
+          paymentMethod,
+          todayPayDate,
+          `Renewed until ${renewalDate}`,
+          String(receiptDataUrl || ''),
+        ]
       );
     }
 

@@ -198,7 +198,7 @@ export function AttendanceSectionPage({
                 value={walkInSearch}
                 onChange={(e) => setWalkInSearch(e.target.value)}
                 placeholder="Search walk-in by name or phone..."
-                className="w-full pl-10 pr-4 py-2 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+                className="w-full pl-10 pr-4 py-2 text-sm bg-[#0B1224] border border-blue-500/70 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
               />
             </div>
 
