@@ -279,6 +279,86 @@ export async function ensureSchema(): Promise<void> {
     );
   }
 
+  // One-time migration: fix member renewal_date anchored strictly to start_date
+  // (e.g. MEM-135 Start 6 Dec + 1 payment -> 6 Feb instead of 31 Jan;
+  //  MEM-199 Start 29 Nov + 1 payment -> 29 Jan instead of 28 Feb)
+  // and merge/remove any duplicate member names (keeping the richest profile).
+  const renewFixMig = await pool.query(
+    "SELECT 1 FROM app_migrations WHERE name = 'fix_renewal_anchor_and_dups_v1'"
+  );
+  if (!renewFixMig.rowCount) {
+    const allMems = await pool.query(
+      `SELECT member_id, full_name, start_date, renewal_date, has_id_card, profile_picture, created_at
+       FROM members
+       ORDER BY has_id_card DESC, (profile_picture <> '') DESC, created_at ASC`
+    );
+
+    // 1. Deduplicate by LOWER(TRIM(full_name)), preserving all payments/attendance/pending
+    const seenNames = new Map<string, string>();
+    for (const m of allMems.rows) {
+      const key = String(m.full_name || '').trim().toLowerCase();
+      if (!key) continue;
+      if (!seenNames.has(key)) {
+        seenNames.set(key, String(m.member_id));
+      } else {
+        const keepId = seenNames.get(key)!;
+        const dupId = String(m.member_id);
+        await pool.query('UPDATE member_payments SET member_id = $1 WHERE member_id = $2', [keepId, dupId]);
+        await pool.query('UPDATE pending_payments SET member_id = $1 WHERE member_id = $2', [keepId, dupId]);
+        await pool.query(
+          'UPDATE attendance SET member_id = $1 WHERE member_id = $2 AND date NOT IN (SELECT date FROM attendance WHERE member_id = $1)',
+          [keepId, dupId]
+        );
+        await pool.query('DELETE FROM members WHERE member_id = $1', [dupId]);
+      }
+    }
+
+    // 2. Recompute renewal_date from start_date + total paid months (for members with renewal payments)
+    const payRows = await pool.query(
+      `SELECT member_id, id, note FROM member_payments WHERE note NOT ILIKE 'Pending Cleared%' AND note NOT ILIKE 'Partial Pending Paid%'`
+    );
+    const monthsByMember = new Map<string, number>();
+    for (const p of payRows.rows) {
+      const mId = String(p.member_id);
+      const match = String(p.note || '').match(/\((\d+)\s+months?\)/i);
+      const mCount = match ? Math.max(1, Number(match[1])) : 1;
+      monthsByMember.set(mId, (monthsByMember.get(mId) || 0) + mCount);
+    }
+
+    const toDateStr = (v: unknown) =>
+      v instanceof Date ? v.toISOString().slice(0, 10) : String(v || '').slice(0, 10);
+    const addAnchored = (startStr: string, months: number) => {
+      const [sy, sm, sd] = startStr.split('-').map(Number);
+      const dt = new Date(sy, (sm || 1) - 1 + months, 1);
+      const maxD = new Date(dt.getFullYear(), dt.getMonth() + 1, 0).getDate();
+      const day = Math.min(sd || 1, maxD);
+      return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    };
+
+    const refreshed = await pool.query('SELECT member_id, start_date, renewal_date FROM members');
+    for (const m of refreshed.rows) {
+      const startStr = toDateStr(m.start_date);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(startStr)) continue;
+      const paidMonths = monthsByMember.get(String(m.member_id)) || 0;
+      if (paidMonths > 0) {
+        const expectedRenewal = addAnchored(startStr, 1 + paidMonths);
+        await pool.query(
+          'UPDATE members SET renewal_date = $2, updated_at = NOW() WHERE member_id = $1',
+          [m.member_id, expectedRenewal]
+        );
+        await pool.query(
+          `UPDATE member_payments SET note = REGEXP_REPLACE(note, 'Renewed until \\d{4}-\\d{2}-\\d{2}', 'Renewed until ' || $2)
+           WHERE member_id = $1 AND note LIKE 'Renewed until %'`,
+          [m.member_id, expectedRenewal]
+        );
+      }
+    }
+
+    await pool.query(
+      "INSERT INTO app_migrations (name) VALUES ('fix_renewal_anchor_and_dups_v1')"
+    );
+  }
+
   // Seed default stock items if empty
   const monthKey = new Date().toISOString().slice(0, 7);
   const existingStock = await pool.query('SELECT COUNT(*)::int AS cnt FROM stock_items');

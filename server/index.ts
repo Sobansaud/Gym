@@ -125,6 +125,19 @@ app.post('/api/members', async (req, res) => {
       return;
     }
 
+    const trimmedName = String(fullName || '').trim();
+    const dupName = await client.query(
+      'SELECT member_id, full_name FROM members WHERE LOWER(TRIM(full_name)) = LOWER($1)',
+      [trimmedName]
+    );
+    if (dupName.rowCount && dupName.rowCount > 0) {
+      await client.query('ROLLBACK');
+      res.status(409).json({
+        error: `A member named "${trimmedName}" already exists (${dupName.rows[0].member_id}). Phone numbers can be the same, but Member Name must be unique.`,
+      });
+      return;
+    }
+
     const hasIdCard = Boolean(imageDataUrl && thumbDataUrl);
     const feeVal = Math.max(0, Math.round(Number(monthlyFee) || 0));
     const inserted = await client.query(
@@ -223,6 +236,21 @@ app.put('/api/members/:memberId', async (req, res) => {
       await client.query('ROLLBACK');
       res.status(404).json({ error: `Member "${id}" not found.` });
       return;
+    }
+
+    const trimmedName = String(fullName || '').trim();
+    if (trimmedName) {
+      const dupName = await client.query(
+        'SELECT member_id FROM members WHERE LOWER(TRIM(full_name)) = LOWER($1) AND member_id <> $2',
+        [trimmedName, id]
+      );
+      if (dupName.rowCount && dupName.rowCount > 0) {
+        await client.query('ROLLBACK');
+        res.status(409).json({
+          error: `Another member named "${trimmedName}" already exists (${dupName.rows[0].member_id}). Phone numbers can be the same, but Member Name must be unique.`,
+        });
+        return;
+      }
     }
 
     let nextHasIdCard = Boolean(current.rows[0].has_id_card);
@@ -764,7 +792,7 @@ app.post('/api/member-payments', async (req, res) => {
     await client.query('BEGIN');
 
     const memRes = await client.query(
-      'SELECT renewal_date, monthly_fee FROM members WHERE member_id = $1',
+      'SELECT start_date, renewal_date, monthly_fee FROM members WHERE member_id = $1',
       [id]
     );
     if (!memRes.rowCount) {
@@ -774,14 +802,25 @@ app.post('/api/member-payments', async (req, res) => {
     }
 
     const memberFee = Number(memRes.rows[0].monthly_fee || 0);
-    const rawRenewal = memRes.rows[0].renewal_date;
-    const oldRenewal =
-      rawRenewal instanceof Date
-        ? rawRenewal.toISOString().slice(0, 10)
-        : String(rawRenewal || '').slice(0, 10);
-    // Always extend from the member's OLD renewal date (e.g. 7 Jan -> pay on 1 Jan -> 7 Feb)
-    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(oldRenewal) ? oldRenewal : String(date).slice(0, 10);
-    const nextRenewal = addMonthsStr(baseDate, monthsCount);
+    const toDateOnly = (v: unknown) =>
+      v instanceof Date ? v.toISOString().slice(0, 10) : String(v || '').slice(0, 10);
+    const startStr = toDateOnly(memRes.rows[0].start_date);
+    const oldRenewal = toDateOnly(memRes.rows[0].renewal_date);
+    // Always preserve the day-of-month from start_date (e.g. Start 6 Dec -> Renewal always on the 6th)
+    const baseDate = /^\d{4}-\d{2}-\d{2}$/.test(oldRenewal)
+      ? oldRenewal
+      : /^\d{4}-\d{2}-\d{2}$/.test(startStr)
+        ? startStr
+        : String(date).slice(0, 10);
+    const anchorDay = /^\d{4}-\d{2}-\d{2}$/.test(startStr)
+      ? Number(startStr.slice(8, 10))
+      : Number(baseDate.slice(8, 10));
+
+    const [by, bm] = baseDate.split('-').map(Number);
+    const targetDt = new Date(by, (bm || 1) - 1 + monthsCount, 1);
+    const maxDay = new Date(targetDt.getFullYear(), targetDt.getMonth() + 1, 0).getDate();
+    const clampedDay = Math.min(anchorDay || 1, maxDay);
+    const nextRenewal = `${targetDt.getFullYear()}-${String(targetDt.getMonth() + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 
     await client.query(
       `UPDATE members SET
