@@ -70,22 +70,29 @@ export function MembersDirectoryPage({
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
   const [, setWaTick] = useState(0);
 
-  // Expired tab: Month Wise only (strictly by selected month)
+  // Expired tab: Month Wise (default) vs Total Expired Members
+  const [expiredMode, setExpiredMode] = useState<'monthly' | 'all'>('monthly');
   const [selectedMonth, setSelectedMonth] = useState<string>(todayStr.slice(0, 7));
   const [expiredSearch, setExpiredSearch] = useState('');
 
   const summary = useMemo(() => {
     let active = 0;
     let inactive = 0;
-    let expired = 0;
+    let expiredInMonth = 0;
+    let expiredTotal = 0;
     members.forEach((m) => {
       const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
       if (eff === 'Active') active++;
       else if (eff === 'Inactive') inactive++;
-      else expired++;
+      else {
+        expiredTotal++;
+        if (m.renewalDate.startsWith(selectedMonth)) {
+          expiredInMonth++;
+        }
+      }
     });
-    return { totalActive: active, inactive, expired };
-  }, [members, todayStr]);
+    return { totalActive: active, inactive, expired: expiredInMonth, expiredTotal };
+  }, [members, todayStr, selectedMonth]);
 
   // Tab 1: Total Members (Active only)
   const filteredTotalMembers = useMemo(() => {
@@ -123,14 +130,14 @@ export function MembersDirectoryPage({
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
   }, [members, inactiveSearch, todayStr]);
 
-  // Tab 3: Expired Members (Month Wise only)
+  // Tab 3: Expired Members (Month Wise or Total Expired Members)
   const filteredExpiredMembers = useMemo(() => {
     const q = expiredSearch.trim().toLowerCase();
     return members
       .filter((m) => {
         const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
         if (eff !== 'Expired') return false;
-        if (!m.renewalDate.startsWith(selectedMonth)) return false;
+        if (expiredMode === 'monthly' && !m.renewalDate.startsWith(selectedMonth)) return false;
 
         if (q) {
           const hit =
@@ -142,7 +149,7 @@ export function MembersDirectoryPage({
         return true;
       })
       .sort((a, b) => b.renewalDate.localeCompare(a.renewalDate));
-  }, [members, selectedMonth, expiredSearch, todayStr]);
+  }, [members, expiredMode, selectedMonth, expiredSearch, todayStr]);
 
   // Tab 4: New / Rejoin Members (auto-removed on the 1st of next month)
   const [newMemberSearch, setNewMemberSearch] = useState('');
@@ -278,7 +285,7 @@ export function MembersDirectoryPage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search active members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
             />
           </div>
 
@@ -446,7 +453,7 @@ export function MembersDirectoryPage({
               value={inactiveSearch}
               onChange={(e) => setInactiveSearch(e.target.value)}
               placeholder="Search inactive members by name, ID, or phone..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
             />
           </div>
 
@@ -550,28 +557,52 @@ export function MembersDirectoryPage({
         </div>
       )}
 
-      {/* TAB 3: Expired Members (Month Wise Only) */}
+      {/* TAB 3: Expired Members (Month Wise & Total Expired Members) */}
       {activeTab === 'expired-members' && (
         <div className="space-y-4">
           <div className="gym-card rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold shadow-sm shadow-blue-600/25">
-                <CalendarDays className="w-3.5 h-3.5" />
-                <span>Month Wise</span>
+              <div className="inline-flex rounded-xl bg-[#060B18] p-1 border border-blue-400/15 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setExpiredMode('monthly')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    expiredMode === 'monthly'
+                      ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-sm shadow-blue-600/25'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <CalendarDays className="w-3.5 h-3.5" />
+                  <span>Month Wise</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpiredMode('all')}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                    expiredMode === 'all'
+                      ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-sm shadow-blue-600/25'
+                      : 'text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Total Expired Members ({summary.expiredTotal})</span>
+                </button>
               </div>
 
-              <div className="flex items-center gap-2">
-                <label htmlFor="expired-month" className="text-xs text-zinc-400">
-                  Expiry Month:
-                </label>
-                <input
-                  id="expired-month"
-                  type="month"
-                  value={selectedMonth}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
-                />
-              </div>
+              {expiredMode === 'monthly' && (
+                <div className="flex items-center gap-2">
+                  <label htmlFor="expired-month" className="text-xs text-zinc-400">
+                    Expiry Month:
+                  </label>
+                  <input
+                    id="expired-month"
+                    type="month"
+                    value={selectedMonth}
+                    onChange={(e) => setSelectedMonth(e.target.value)}
+                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none"
+                  />
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -582,7 +613,7 @@ export function MembersDirectoryPage({
                   value={expiredSearch}
                   onChange={(e) => setExpiredSearch(e.target.value)}
                   placeholder="Search expired..."
-                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+                  className="w-full sm:w-56 pl-8 pr-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500 focus:outline-none"
                 />
               </div>
               <div className="text-xs font-mono text-zinc-200 bg-white/5 border border-white/15 px-3 py-1.5 rounded-lg">
@@ -680,7 +711,7 @@ export function MembersDirectoryPage({
         </div>
       )}
 
-      {/* TAB 4: New Member (Only active New / Rejoin members, auto-removed on 1st of next month) */}
+      {/* TAB 4: New Member (Same Amber Card UI + View Receipt) */}
       {activeTab === 'new-members' && (
         <div className="space-y-4">
           <div className="relative max-w-md">
@@ -690,47 +721,125 @@ export function MembersDirectoryPage({
               value={newMemberSearch}
               onChange={(e) => setNewMemberSearch(e.target.value)}
               placeholder="Search New / Rejoin members..."
-              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none focus:border-blue-400"
+              className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#0B1224] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500 focus:outline-none"
             />
           </div>
 
-          <div className="gym-card rounded-xl overflow-hidden">
-            {newMembersList.length === 0 ? (
-              <div className="p-12 text-center space-y-2">
-                <Sparkles className="w-10 h-10 text-zinc-500 mx-auto" />
-                <p className="text-sm font-medium text-white">No active New / Rejoin members</p>
-                <p className="text-xs text-zinc-400">
-                  Members whose name starts with New or Rejoin appear here during their joining month only.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-white/8">
-                {newMembersList.map((member) => {
-                  const isRejoin = /^\s*rejoin\b/i.test(member.fullName);
-                  return (
-                    <div
-                      key={member.memberId}
-                      className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-amber-500/[0.04]"
-                    >
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
-                            {member.memberId}
-                          </span>
-                          <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-amber-400 text-zinc-950">
-                            {isRejoin ? 'Rejoin' : 'New'}
-                          </span>
-                          <span className="text-sm font-bold text-amber-200">
-                            {member.fullName}
+          {newMembersList.length === 0 ? (
+            <div className="gym-card rounded-xl p-12 text-center space-y-2">
+              <Sparkles className="w-10 h-10 text-zinc-500 mx-auto" />
+              <p className="text-sm font-medium text-white">No active New / Rejoin members</p>
+              <p className="text-xs text-zinc-400">
+                Members whose name starts with New or Rejoin appear here during their joining month only.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {newMembersList.map((member) => {
+                const eff = computeEffectiveStatus(member.renewalDate, member.status, todayStr);
+                const daysLeft = getDaysUntil(member.renewalDate, todayStr);
+                const expSoon = isExpiringSoon(member.renewalDate, eff, expiringSoonDays, todayStr);
+                const isRejoin = /^\s*rejoin\b/i.test(member.fullName);
+                const avatarSrc = member.profilePicture || (member.hasIdCard ? member.idCardThumb : '');
+                const completion = getRequiredProfileCompletion(member);
+
+                return (
+                  <div
+                    key={member.memberId}
+                    className="rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-4 transition-all border-2 border-amber-400/80 bg-gradient-to-br from-amber-500/20 via-amber-400/10 to-orange-500/10 shadow-lg shadow-amber-500/15"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          {avatarSrc ? (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (member.profilePicture) {
+                                  setPhotoPreview({ src: member.profilePicture, name: member.fullName });
+                                } else if (member.hasIdCard) {
+                                  setPhotoPreview({ src: avatarSrc, name: member.fullName });
+                                  try {
+                                    const fullCard = await getMemberCard(member.memberId);
+                                    if (fullCard?.imageDataUrl) {
+                                      setPhotoPreview({ src: fullCard.imageDataUrl, name: member.fullName });
+                                    }
+                                  } catch {
+                                    // keep thumbnail fallback
+                                  }
+                                }
+                              }}
+                              className="shrink-0 cursor-pointer rounded-xl overflow-hidden border border-white/15 hover:border-sky-400/60 transition-colors"
+                              title="Click to view photo"
+                            >
+                              <img
+                                src={avatarSrc}
+                                alt={member.fullName}
+                                className="w-12 h-12 object-cover"
+                              />
+                            </button>
+                          ) : (
+                            <div className="w-12 h-12 rounded-xl bg-white/5 border border-blue-400/15 flex items-center justify-center text-zinc-500 shrink-0">
+                              <CreditCard className="w-5 h-5" />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-mono text-zinc-400">
+                                {member.memberId}
+                              </span>
+                              <span className="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded bg-amber-400 text-zinc-950 shadow-sm">
+                                {isRejoin ? 'Rejoin' : 'New'}
+                              </span>
+                            </div>
+                            <h3 className="text-base font-bold truncate text-amber-200">
+                              {member.fullName}
+                            </h3>
+                            {member.doorAccess === 'Not Yet' && (
+                              <p className="text-[11px] font-bold text-red-400 mt-0.5">
+                                Please Setup Face ID
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <StatusLabel status={eff} expiringSoon={expSoon} daysLeft={daysLeft} />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/8 text-xs">
+                        <div className="flex items-center gap-2 text-zinc-300">
+                          <Phone className="w-3.5 h-3.5 text-zinc-500 shrink-0" />
+                          <span className="font-mono truncate">{member.phone}</span>
+                        </div>
+                        <div className="flex items-center justify-end gap-1.5 font-mono font-semibold text-emerald-400">
+                          <span>{formatPKR(member.monthlyFee)}/mo</span>
+                        </div>
+                        <div className="text-zinc-400">
+                          Start:{' '}
+                          <span className="text-zinc-200 font-mono">
+                            {formatDisplayDate(member.startDate)}
                           </span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
-                          <span className="font-mono">{member.phone}</span>
-                          <span>Start: <span className="font-mono text-zinc-200">{formatDisplayDate(member.startDate)}</span></span>
-                          <span>Renewal: <span className="font-mono text-zinc-200">{formatDisplayDate(member.renewalDate)}</span></span>
+                        <div className="text-right text-zinc-400">
+                          Renewal:{' '}
+                          <span className="text-zinc-200 font-mono">
+                            {formatDisplayDate(member.renewalDate)}
+                          </span>
                         </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/8">
+                      <span
+                        className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border ${
+                          completion === 100
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                            : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                        }`}
+                      >
+                        Profile {completion}% Complete
+                      </span>
+                      <div className="flex flex-wrap items-center gap-2 ml-auto">
                         {member.receiptDataUrl && (
                           <button
                             type="button"
@@ -743,18 +852,26 @@ export function MembersDirectoryPage({
                         <button
                           type="button"
                           onClick={() => onViewProfile(member.memberId)}
-                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 shadow-sm shadow-blue-600/20 rounded-lg transition-all cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>View</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => onMarkExpired(member)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-red-300 bg-red-500/10 hover:bg-red-500/20 border border-red-500/25 rounded-lg transition-colors cursor-pointer"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Expired</span>
+                        </button>
                       </div>
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
