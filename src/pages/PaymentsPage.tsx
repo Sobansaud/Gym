@@ -78,6 +78,8 @@ interface PaymentsPageProps {
   activeTab: PaymentsTab;
   onTabChange: (tab: PaymentsTab) => void;
   members: Member[];
+  initialMemberId?: string | null;
+  onClearInitialMemberId?: () => void;
   onOpenMemberProfile: (memberId: string) => void;
   onNotify: (type: 'success' | 'error' | 'info', title: string, message?: string) => void;
 }
@@ -107,6 +109,8 @@ export function PaymentsPage({
   activeTab,
   onTabChange,
   members,
+  initialMemberId,
+  onClearInitialMemberId,
   onOpenMemberProfile,
   onNotify,
 }: PaymentsPageProps) {
@@ -163,6 +167,8 @@ export function PaymentsPage({
   // Add / Edit Member Payment form state (Default 110 RM editable)
   const [editingMemberPay, setEditingMemberPay] = useState<MemberPayment | null>(null);
   const [selectedMemberId, setSelectedMemberId] = useState<string>('');
+  const [memberSearchText, setMemberSearchText] = useState<string>('');
+  const [memberDropdownOpen, setMemberDropdownOpen] = useState<boolean>(false);
   const [memberAmount, setMemberAmount] = useState<string>('110');
   const [memberMonths, setMemberMonths] = useState<number>(1);
   const [memberNote, setMemberNote] = useState<string>('');
@@ -281,18 +287,52 @@ export function PaymentsPage({
   }, [effectiveDate, onNotify, loadExtraData]);
 
   useEffect(() => {
+    if (initialMemberId && members.length > 0) {
+      const found = members.find((m) => m.memberId === initialMemberId);
+      if (found) {
+        setSelectedMemberId(found.memberId);
+        setMemberSearchText(`${found.memberId} — ${found.fullName}`);
+        const base = found.monthlyFee > 0 ? found.monthlyFee : 110;
+        setMemberAmount(String(base * memberMonths));
+        setMemberDropdownOpen(false);
+        onClearInitialMemberId?.();
+      }
+      return;
+    }
     if (!selectedMemberId && members.length > 0) {
-      setSelectedMemberId(members[0].memberId);
+      const first = members[0];
+      setSelectedMemberId(first.memberId);
+      setMemberSearchText(`${first.memberId} — ${first.fullName}`);
       setMemberAmount('110');
     }
-  }, [members, selectedMemberId]);
+  }, [initialMemberId, members, selectedMemberId, memberMonths, onClearInitialMemberId]);
 
   const handleMemberSelectChange = (id: string) => {
     setSelectedMemberId(id);
     const found = members.find((m) => m.memberId === id);
+    if (found) {
+      setMemberSearchText(`${found.memberId} — ${found.fullName}`);
+    }
     const base = found && found.monthlyFee > 0 ? found.monthlyFee : 110;
     setMemberAmount(String(base * memberMonths));
+    setMemberDropdownOpen(false);
   };
+
+  const filteredMemberOptions = useMemo(() => {
+    const q = memberSearchText.trim().toLowerCase();
+    if (!q) return members;
+    const selectedLabel = (() => {
+      const f = members.find((m) => m.memberId === selectedMemberId);
+      return f ? `${f.memberId} — ${f.fullName}`.toLowerCase() : '';
+    })();
+    if (q === selectedLabel) return members;
+    return members.filter(
+      (m) =>
+        m.fullName.toLowerCase().includes(q) ||
+        m.memberId.toLowerCase().includes(q) ||
+        m.phone.toLowerCase().includes(q)
+    );
+  }, [members, memberSearchText, selectedMemberId]);
 
   const handleMonthsChange = (mCount: number) => {
     setMemberMonths(mCount);
@@ -755,19 +795,49 @@ export function PaymentsPage({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div className="md:col-span-3">
-              <label className="block text-xs text-zinc-300 mb-1">Member *</label>
-              <select
-                value={selectedMemberId}
-                onChange={(e) => handleMemberSelectChange(e.target.value)}
-                className="w-full px-3 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white focus:outline-none focus:border-blue-400"
-              >
-                {members.map((m) => (
-                  <option key={m.memberId} value={m.memberId}>
-                    {m.memberId} — {m.fullName}
-                  </option>
-                ))}
-              </select>
+            <div className="md:col-span-3 relative">
+              <label className="block text-xs text-zinc-300 mb-1">Member * (Search or Select)</label>
+              <input
+                type="text"
+                value={memberSearchText}
+                onFocus={() => setMemberDropdownOpen(true)}
+                onBlur={() => setTimeout(() => setMemberDropdownOpen(false), 180)}
+                onChange={(e) => {
+                  setMemberSearchText(e.target.value);
+                  setMemberDropdownOpen(true);
+                }}
+                placeholder="Type name, ID, or phone..."
+                className="w-full px-3 py-2.5 text-sm bg-slate-100 border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-500 font-medium focus:outline-none focus:border-blue-500"
+              />
+              {memberDropdownOpen && (
+                <div className="absolute z-40 left-0 right-0 mt-1 max-h-60 overflow-y-auto rounded-xl bg-white border border-slate-300 shadow-2xl divide-y divide-slate-200">
+                  {filteredMemberOptions.length === 0 ? (
+                    <div className="px-3 py-2.5 text-xs text-slate-500">No matching members</div>
+                  ) : (
+                    filteredMemberOptions.map((m) => (
+                      <button
+                        key={m.memberId}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleMemberSelectChange(m.memberId);
+                        }}
+                        className={`w-full px-3 py-2 text-left text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                          m.memberId === selectedMemberId
+                            ? 'bg-blue-100 text-blue-900 font-semibold'
+                            : 'text-slate-800 hover:bg-slate-100'
+                        }`}
+                      >
+                        <span className="truncate">
+                          <span className="font-mono text-slate-500 mr-1.5">{m.memberId}</span>
+                          {m.fullName}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-500 shrink-0">{m.phone}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
             <div className="md:col-span-2">
               <label className="block text-xs text-zinc-300 mb-1">Months</label>

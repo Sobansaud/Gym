@@ -28,6 +28,7 @@ function mapMemberRow(row: Record<string, unknown>) {
     registrationFee: Number(row.registration_fee ?? 0),
     discountPercent: Number(row.discount_percent ?? 0),
     profilePicture: (row.profile_picture as string) || '',
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     note: (row.note as string) || '',
     language: ((row.language as string) || 'English') as 'English' | 'Chinese' | 'Burmese' | 'Malay',
     doorAccess: ((row.door_access as string) || 'Face ID') as 'Face ID' | 'Fingerprint' | 'Password' | 'Not Yet',
@@ -90,6 +91,7 @@ app.post('/api/members', async (req, res) => {
     registrationFee = 0,
     discountPercent = 0,
     profilePicture = '',
+    receiptDataUrl = '',
     note = '',
     language = 'English',
     doorAccess = 'Face ID',
@@ -143,11 +145,11 @@ app.post('/api/members', async (req, res) => {
     const inserted = await client.query(
       `INSERT INTO members (
         member_id, full_name, phone, address, monthly_fee,
-        registration_fee, discount_percent, profile_picture, note,
+        registration_fee, discount_percent, profile_picture, receipt_data_url, note,
         language, door_access,
         start_date, renewal_date, status, has_id_card, id_card_thumb,
         is_demo, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, FALSE, $17)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, FALSE, $18)
       RETURNING *`,
       [
         id,
@@ -158,6 +160,7 @@ app.post('/api/members', async (req, res) => {
         Math.max(0, Math.round(Number(registrationFee) || 0)),
         Math.max(0, Math.round(Number(discountPercent) || 0)),
         String(profilePicture || ''),
+        String(receiptDataUrl || ''),
         trimmedNote,
         String(language || 'English'),
         String(doorAccess || 'Face ID'),
@@ -210,6 +213,7 @@ app.put('/api/members/:memberId', async (req, res) => {
     registrationFee = 0,
     discountPercent = 0,
     profilePicture,
+    receiptDataUrl,
     note = '',
     language = 'English',
     doorAccess = 'Face ID',
@@ -229,7 +233,7 @@ app.put('/api/members/:memberId', async (req, res) => {
     await client.query('BEGIN');
 
     const current = await client.query(
-      'SELECT has_id_card, id_card_thumb, profile_picture, note FROM members WHERE member_id = $1',
+      'SELECT has_id_card, id_card_thumb, profile_picture, receipt_data_url, note FROM members WHERE member_id = $1',
       [id]
     );
     if (!current.rowCount) {
@@ -259,6 +263,10 @@ app.put('/api/members/:memberId', async (req, res) => {
       profilePicture !== undefined
         ? String(profilePicture || '')
         : String(current.rows[0].profile_picture || '');
+    const nextReceiptDataUrl =
+      receiptDataUrl !== undefined
+        ? String(receiptDataUrl || '')
+        : String(current.rows[0].receipt_data_url || '');
     const prevNote = String(current.rows[0].note || '');
 
     if (removeIdCard) {
@@ -289,14 +297,15 @@ app.put('/api/members/:memberId', async (req, res) => {
         registration_fee = $6,
         discount_percent = $7,
         profile_picture = $8,
-        note = $9,
-        language = $10,
-        door_access = $11,
-        start_date = $12,
-        renewal_date = $13,
-        status = $14,
-        has_id_card = $15,
-        id_card_thumb = $16,
+        receipt_data_url = $9,
+        note = $10,
+        language = $11,
+        door_access = $12,
+        start_date = $13,
+        renewal_date = $14,
+        status = $15,
+        has_id_card = $16,
+        id_card_thumb = $17,
         updated_at = NOW()
       WHERE member_id = $1
       RETURNING *`,
@@ -309,6 +318,7 @@ app.put('/api/members/:memberId', async (req, res) => {
         Math.max(0, Math.round(Number(registrationFee) || 0)),
         Math.max(0, Math.round(Number(discountPercent) || 0)),
         nextProfilePic,
+        nextReceiptDataUrl,
         trimmedNote,
         String(language || 'English'),
         String(doorAccess || 'Face ID'),

@@ -60,7 +60,7 @@ export type GrandTotalTab =
   | 'expenses'
   | 'grand-total-summary';
 
-export type MembersDirectoryTab = 'total-members' | 'inactive-members' | 'expired-members';
+export type MembersDirectoryTab = 'total-members' | 'inactive-members' | 'expired-members' | 'new-members';
 export type AttendanceSectionTab = 'members-attendance' | 'walk-in-customers';
 
 export const FIELD_LIMITS = {
@@ -98,6 +98,7 @@ export interface Member {
   registrationFee: number;
   discountPercent: number;
   profilePicture?: string;
+  receiptDataUrl?: string;
   note?: string;
   language?: MemberLanguage;
   doorAccess?: DoorAccessMethod;
@@ -121,6 +122,7 @@ export interface MemberFormInput {
   registrationFee?: number;
   discountPercent?: number;
   profilePicture?: string;
+  receiptDataUrl?: string;
   note?: string;
   language?: MemberLanguage;
   doorAccess?: DoorAccessMethod;

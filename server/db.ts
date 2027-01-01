@@ -149,6 +149,7 @@ export async function ensureSchema(): Promise<void> {
     ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS note VARCHAR(200) NOT NULL DEFAULT '';
     ALTER TABLE members ADD COLUMN IF NOT EXISTS language VARCHAR(24) NOT NULL DEFAULT 'English';
     ALTER TABLE members ADD COLUMN IF NOT EXISTS door_access VARCHAR(24) NOT NULL DEFAULT 'Face ID';
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
 
     CREATE TABLE IF NOT EXISTS walk_in_promotions (
       id SERIAL PRIMARY KEY,

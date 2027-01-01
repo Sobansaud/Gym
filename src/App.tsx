@@ -79,6 +79,7 @@ function GymManagementShell({
   const [stockTab, setStockTab] = useState<StockTab>('current-stock');
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
+  const [preselectedPayMemberId, setPreselectedPayMemberId] = useState<string | null>(null);
   const [memberToEdit, setMemberToEdit] = useState<Member | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth < 1024
@@ -288,7 +289,8 @@ function GymManagementShell({
               expiringSoonDays={DEFAULT_EXPIRING_SOON_DAYS}
               onViewProfile={openMemberProfile}
               onMarkExpired={handleMarkExpired}
-              onGoToPayments={() => {
+              onGoToPayments={(memberId?: string) => {
+                setPreselectedPayMemberId(memberId || null);
                 setPaymentsTab('members-cash');
                 setActiveNav('payments-section');
               }}
@@ -313,6 +315,8 @@ function GymManagementShell({
               activeTab={paymentsTab}
               onTabChange={setPaymentsTab}
               members={members}
+              initialMemberId={preselectedPayMemberId}
+              onClearInitialMemberId={() => setPreselectedPayMemberId(null)}
               onOpenMemberProfile={openMemberProfile}
               onNotify={notify}
             />
@@ -323,7 +327,8 @@ function GymManagementShell({
               activeTab={paymentDateTab}
               onTabChange={setPaymentDateTab}
               members={members}
-              onGoToPayments={() => {
+              onGoToPayments={(memberId?: string) => {
+                setPreselectedPayMemberId(memberId || null);
                 setPaymentsTab('members-cash');
                 setActiveNav('payments-section');
               }}

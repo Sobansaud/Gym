@@ -62,6 +62,9 @@ export function AddEditMemberPage({
   const [profilePicture, setProfilePicture] = useState<string>(
     memberToEdit?.profilePicture || ''
   );
+  const [receiptDataUrl, setReceiptDataUrl] = useState<string>(
+    memberToEdit?.receiptDataUrl || ''
+  );
   const [note, setNote] = useState<string>(memberToEdit?.note || '');
   const [language, setLanguage] = useState<MemberLanguage>(memberToEdit?.language || 'English');
   const [doorAccess, setDoorAccess] = useState<DoorAccessMethod>(memberToEdit?.doorAccess || 'Face ID');
@@ -178,6 +181,7 @@ export function AddEditMemberPage({
       registrationFee: parsedRegFee,
       discountPercent: parsedDiscountAmt,
       profilePicture,
+      receiptDataUrl,
       note: note.trim(),
       language,
       doorAccess,
@@ -481,6 +485,57 @@ export function AddEditMemberPage({
                       setProfilePicture(crispPhoto);
                     } catch {
                       onNotify('error', 'Photo Error', 'Failed to process profile picture.');
+                    }
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          {/* Optional Receipt Upload (Shows in New Member tab) */}
+          <div className="md:col-span-2 flex flex-wrap items-center gap-4 p-3.5 rounded-xl bg-[#090F1D] border border-blue-400/15">
+            {receiptDataUrl ? (
+              <img
+                src={receiptDataUrl}
+                alt="Member receipt"
+                className="w-14 h-14 rounded-lg object-cover border border-sky-400/40 shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-[10px] text-slate-400 shrink-0">
+                Receipt
+              </div>
+            )}
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-medium text-white">Add Receipt (Optional)</p>
+              <p className="text-[11px] text-slate-400">
+                For New / Rejoin members, this receipt will appear under the New Member tab.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              {receiptDataUrl && (
+                <button
+                  type="button"
+                  onClick={() => setReceiptDataUrl('')}
+                  className="px-3 py-1.5 text-xs text-red-300 border border-red-500/25 rounded-lg cursor-pointer"
+                >
+                  Remove
+                </button>
+              )}
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer">
+                <Upload className="w-3.5 h-3.5" />
+                <span>{receiptDataUrl ? 'Change Receipt' : 'Add Receipt'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    if (!f) return;
+                    try {
+                      const compressed = await compressIdCardImage(f);
+                      setReceiptDataUrl(compressed.imageDataUrl);
+                    } catch {
+                      onNotify('error', 'Receipt Error', 'Failed to process receipt image.');
                     }
                   }}
                 />
