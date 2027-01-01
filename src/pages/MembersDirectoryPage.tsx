@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
-  Calendar,
   CalendarDays,
   CreditCard,
   Eye,
@@ -69,9 +68,7 @@ export function MembersDirectoryPage({
   const [photoPreview, setPhotoPreview] = useState<{ src: string; name: string } | null>(null);
   const [, setWaTick] = useState(0);
 
-  // Expired tab: Daily vs Month Wise
-  const [expiredViewMode, setExpiredViewMode] = useState<'daily' | 'monthly'>('daily');
-  const [selectedDay, setSelectedDay] = useState<string>(todayStr);
+  // Expired tab: Month Wise only (strictly by selected month)
   const [selectedMonth, setSelectedMonth] = useState<string>(todayStr.slice(0, 7));
   const [expiredSearch, setExpiredSearch] = useState('');
 
@@ -124,16 +121,14 @@ export function MembersDirectoryPage({
       .sort((a, b) => a.renewalDate.localeCompare(b.renewalDate));
   }, [members, inactiveSearch, todayStr]);
 
-  // Tab 3: Expired Members (manually marked Expired OR 6+ days overdue after 5 days Inactive)
+  // Tab 3: Expired Members (Month Wise only)
   const filteredExpiredMembers = useMemo(() => {
     const q = expiredSearch.trim().toLowerCase();
     return members
       .filter((m) => {
         const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
         if (eff !== 'Expired') return false;
-        if (expiredViewMode === 'monthly') {
-          if (!m.renewalDate.startsWith(selectedMonth)) return false;
-        }
+        if (!m.renewalDate.startsWith(selectedMonth)) return false;
 
         if (q) {
           const hit =
@@ -145,7 +140,7 @@ export function MembersDirectoryPage({
         return true;
       })
       .sort((a, b) => b.renewalDate.localeCompare(a.renewalDate));
-  }, [members, expiredViewMode, selectedMonth, expiredSearch]);
+  }, [members, selectedMonth, expiredSearch, todayStr]);
 
   const expiredFeeSum = useMemo(
     () => filteredExpiredMembers.reduce((acc, m) => acc + (m.monthlyFee || 0), 0),
@@ -515,65 +510,28 @@ export function MembersDirectoryPage({
         </div>
       )}
 
-      {/* TAB 3: Expired Members (Daily & Month Wise) */}
+      {/* TAB 3: Expired Members (Month Wise Only) */}
       {activeTab === 'expired-members' && (
         <div className="space-y-4">
           <div className="gym-card rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex flex-wrap items-center gap-3">
-              <div className="inline-flex rounded-xl bg-[#060B18] p-1 border border-blue-400/15">
-                <button
-                  type="button"
-                  onClick={() => setExpiredViewMode('daily')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    expiredViewMode === 'daily'
-                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <Calendar className="w-3.5 h-3.5" />
-                  <span>Daily</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setExpiredViewMode('monthly')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                    expiredViewMode === 'monthly'
-                      ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25'
-                      : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <CalendarDays className="w-3.5 h-3.5" />
-                  <span>Month Wise</span>
-                </button>
+              <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-gradient-to-r from-blue-600 to-sky-500 text-white text-xs font-semibold shadow-sm shadow-blue-600/25">
+                <CalendarDays className="w-3.5 h-3.5" />
+                <span>Month Wise</span>
               </div>
 
-              {expiredViewMode === 'daily' ? (
-                <div className="flex items-center gap-2">
-                  <label htmlFor="expired-day" className="text-xs text-zinc-400">
-                    As of Date:
-                  </label>
-                  <input
-                    id="expired-day"
-                    type="date"
-                    value={selectedDay}
-                    onChange={(e) => setSelectedDay(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
-                  />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <label htmlFor="expired-month" className="text-xs text-zinc-400">
-                    Expiry Month:
-                  </label>
-                  <input
-                    id="expired-month"
-                    type="month"
-                    value={selectedMonth}
-                    onChange={(e) => setSelectedMonth(e.target.value)}
-                    className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
-                  />
-                </div>
-              )}
+              <div className="flex items-center gap-2">
+                <label htmlFor="expired-month" className="text-xs text-zinc-400">
+                  Expiry Month:
+                </label>
+                <input
+                  id="expired-month"
+                  type="month"
+                  value={selectedMonth}
+                  onChange={(e) => setSelectedMonth(e.target.value)}
+                  className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+                />
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
@@ -598,17 +556,16 @@ export function MembersDirectoryPage({
               <div className="p-12 text-center space-y-2">
                 <AlertTriangle className="w-10 h-10 text-zinc-500 mx-auto" />
                 <p className="text-sm font-medium text-white">
-                  No expired members for this {expiredViewMode === 'daily' ? 'date' : 'month'}
+                  No expired members for this month
                 </p>
                 <p className="text-xs text-zinc-400">
-                  Switch between Daily and Month Wise or select another date/month.
+                  Select another month from the Expiry Month calendar picker.
                 </p>
               </div>
             ) : (
               <div className="divide-y divide-white/8">
                 {filteredExpiredMembers.map((member) => {
-                  const refDate = expiredViewMode === 'daily' ? selectedDay : todayStr;
-                  const daysOverdue = Math.max(0, Math.abs(getDaysUntil(member.renewalDate, refDate)));
+                  const daysOverdue = Math.max(0, Math.abs(getDaysUntil(member.renewalDate, todayStr)));
                   return (
                     <div
                       key={member.memberId}
