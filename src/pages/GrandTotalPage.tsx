@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import {
   Banknote,
   CalendarDays,
   Clock,
   Coins,
   CupSoda,
+  Download,
   Droplets,
   Loader2,
   Pencil,
@@ -15,6 +17,7 @@ import {
   Save,
   Trash2,
   TrendingUp,
+  Upload,
   UserCheck,
   UserMinus,
   Users,
@@ -28,8 +31,10 @@ import {
   deleteExpense,
   deleteStaffPayment,
   fetchGrandTotal,
+  fetchMonthlyBackup,
   fetchStaffPaymentsByDate,
   GrandTotalPayload,
+  restoreMonthlyBackup,
   updateExpense,
   updateStaffPayment,
 } from '../services/gymService';
@@ -78,11 +83,81 @@ export function GrandTotalPage({
 
   // Popup modals for breakdown box details & receipt preview
   const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [backupMonth, setBackupMonth] = useState<string>(todayStr.slice(0, 7));
+  const [exportingExcel, setExportingExcel] = useState<boolean>(false);
+  const [importingExcel, setImportingExcel] = useState<boolean>(false);
   const [detailPopup, setDetailPopup] = useState<{
     title: string;
     total: number;
     rows: { label: string; sub?: string; amount: number; receiptDataUrl?: string }[];
   } | null>(null);
+
+  const handleExportExcel = async () => {
+    setExportingExcel(true);
+    try {
+      const backup = await fetchMonthlyBackup(backupMonth);
+      const wb = XLSX.utils.book_new();
+      const sheetNames = [
+        'Members',
+        'MemberPayments',
+        'WalkIns',
+        'WalkInPromotions',
+        'BeverageSales',
+        'StaffPayments',
+        'Expenses',
+        'PendingPayments',
+        'StockItems',
+        'Attendance',
+      ];
+      sheetNames.forEach((name) => {
+        const rows = Array.isArray(backup[name]) ? (backup[name] as Record<string, unknown>[]) : [];
+        const ws = XLSX.utils.json_to_sheet(rows.length > 0 ? rows : [{}]);
+        XLSX.utils.book_append_sheet(wb, ws, name);
+      });
+      XLSX.writeFile(wb, `ToughGym_Backup_${backupMonth}.xlsx`);
+      onNotify('success', 'Excel Exported', `Saved ToughGym_Backup_${backupMonth}.xlsx`);
+    } catch (err) {
+      onNotify('error', 'Export Failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setExportingExcel(false);
+    }
+  };
+
+  const handleImportExcel = async (file: File | undefined) => {
+    if (!file) return;
+    setImportingExcel(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const payload: Record<string, unknown[]> = {};
+      const sheetNames = [
+        'Members',
+        'MemberPayments',
+        'WalkIns',
+        'WalkInPromotions',
+        'BeverageSales',
+        'StaffPayments',
+        'Expenses',
+        'PendingPayments',
+        'StockItems',
+        'Attendance',
+      ];
+      sheetNames.forEach((name) => {
+        const sheet = wb.Sheets[name];
+        if (sheet) {
+          payload[name] = XLSX.utils.sheet_to_json(sheet);
+        }
+      });
+      const res = await restoreMonthlyBackup(payload);
+      const totalRestored = Object.values(res.restored || {}).reduce((a, b) => a + b, 0);
+      onNotify('success', 'Data Restored from Excel', `Restored ${totalRestored} records successfully.`);
+      loadGrandTotal();
+    } catch (err) {
+      onNotify('error', 'Restore Failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setImportingExcel(false);
+    }
+  };
 
   const effectiveFrom =
     role === 'staff'
@@ -437,6 +512,45 @@ export function GrandTotalPage({
       </div>
 
       {/* 8 Tabs (A - H) */}
+      {role === 'admin' && (
+        <div className="gym-card rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-semibold text-white">Monthly Excel Backup &amp; Restore:</span>
+            <input
+              type="month"
+              value={backupMonth}
+              onChange={(e) => setBackupMonth(e.target.value)}
+              className="px-3 py-1.5 text-xs font-mono bg-[#060B18] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={exportingExcel}
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer disabled:opacity-50"
+            >
+              {exportingExcel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              <span>Export Excel</span>
+            </button>
+            <label className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 rounded-lg cursor-pointer">
+              {importingExcel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              <span>Restore Excel</span>
+              <input
+                type="file"
+                accept=".xlsx,.xls"
+                className="hidden"
+                disabled={importingExcel}
+                onChange={(e) => {
+                  handleImportExcel(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -1142,9 +1256,20 @@ export function GrandTotalPage({
                             {formatDisplayDate(ex.expenseDate)}
                           </p>
                         </div>
-                        <span className="text-sm font-mono font-bold text-red-400 shrink-0">
-                          {formatPKR(ex.amount)}
-                        </span>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          {ex.receiptDataUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setReceiptPreview(ex.receiptDataUrl!)}
+                              className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer"
+                            >
+                              View Receipt
+                            </button>
+                          )}
+                          <span className="text-sm font-mono font-bold text-red-400">
+                            {formatPKR(ex.amount)}
+                          </span>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -1235,7 +1360,7 @@ export function GrandTotalPage({
                     setDetailPopup({
                       title: 'Members Cash',
                       total: totals.memberCashSum,
-                      rows: totals.memberCash.map((p) => ({ label: p.fullName, sub: p.memberId + (p.note ? ` · ${p.note}` : ''), amount: p.amount })),
+                      rows: totals.memberCash.map((p) => ({ label: p.fullName, sub: p.memberId + (p.note ? ` · ${p.note}` : ''), amount: p.amount, receiptDataUrl: p.receiptDataUrl })),
                     })
                   }
                 >
@@ -1279,7 +1404,7 @@ export function GrandTotalPage({
                     setDetailPopup({
                       title: 'Walk-in Cash',
                       total: totals.walkInCashSum,
-                      rows: totals.walkInCash.map((w) => ({ label: w.customerName, sub: w.phone, amount: w.amount })),
+                      rows: totals.walkInCash.map((w) => ({ label: w.customerName, sub: w.phone, amount: w.amount, receiptDataUrl: w.receiptDataUrl })),
                     })
                   }
                 >
@@ -1323,7 +1448,7 @@ export function GrandTotalPage({
                     setDetailPopup({
                       title: 'Drinks & Proteins Cash',
                       total: totals.bevCashSum,
-                      rows: totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: b.category, amount: b.amount })),
+                      rows: totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: b.category, amount: b.amount, receiptDataUrl: b.receiptDataUrl })),
                     })
                   }
                 >
@@ -1368,9 +1493,9 @@ export function GrandTotalPage({
                       title: 'Total Cash Collected',
                       total: totals.totalCashAll,
                       rows: [
-                        ...totals.memberCash.map((p) => ({ label: p.fullName, sub: `Member Cash · ${p.memberId}`, amount: p.amount })),
-                        ...totals.walkInCash.map((w) => ({ label: w.customerName, sub: `Walk-in Cash · ${w.phone}`, amount: w.amount })),
-                        ...totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: `${b.category} Cash`, amount: b.amount })),
+                        ...totals.memberCash.map((p) => ({ label: p.fullName, sub: `Member Cash · ${p.memberId}`, amount: p.amount, receiptDataUrl: p.receiptDataUrl })),
+                        ...totals.walkInCash.map((w) => ({ label: w.customerName, sub: `Walk-in Cash · ${w.phone}`, amount: w.amount, receiptDataUrl: w.receiptDataUrl })),
+                        ...totals.bevCash.map((b) => ({ label: `${b.itemName} × ${b.quantity}`, sub: `${b.category} Cash`, amount: b.amount, receiptDataUrl: b.receiptDataUrl })),
                       ],
                     })
                   }
@@ -1441,7 +1566,7 @@ export function GrandTotalPage({
                     setDetailPopup({
                       title: 'Expenses',
                       total: totals.expensesSum,
-                      rows: totals.expenses.map((e) => ({ label: e.description, sub: formatDisplayDate(e.expenseDate), amount: e.amount })),
+                      rows: totals.expenses.map((e) => ({ label: e.description, sub: formatDisplayDate(e.expenseDate), amount: e.amount, receiptDataUrl: e.receiptDataUrl })),
                     })
                   }
                 >

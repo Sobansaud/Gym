@@ -779,3 +779,16 @@ export async function fetchGrandTotal(
     `/api/grand-total?from=${encodeURIComponent(fromDate)}&to=${encodeURIComponent(toDate)}`
   );
 }
+
+export async function fetchMonthlyBackup(month: string): Promise<Record<string, unknown>> {
+  return apiJson(`/api/backup/export?month=${encodeURIComponent(month)}`);
+}
+
+export async function restoreMonthlyBackup(
+  payload: Record<string, unknown[]>
+): Promise<{ ok: boolean; restored: Record<string, number> }> {
+  return apiJson('/api/backup/import', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}

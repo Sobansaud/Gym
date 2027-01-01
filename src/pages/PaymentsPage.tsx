@@ -180,6 +180,7 @@ export function PaymentsPage({
   const [promoName, setPromoName] = useState<string>('');
   const [promoPhone, setPromoPhone] = useState<string>('');
   const [promoType, setPromoType] = useState<PromotionType>('Review');
+  const [promoReceipt, setPromoReceipt] = useState<string>('');
   const [savingPromo, setSavingPromo] = useState<boolean>(false);
 
   // Paid to Staff form state
@@ -193,6 +194,7 @@ export function PaymentsPage({
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [expenseDesc, setExpenseDesc] = useState<string>('');
   const [expenseAmount, setExpenseAmount] = useState<string>('');
+  const [expenseReceipt, setExpenseReceipt] = useState<string>('');
   const [savingExpense, setSavingExpense] = useState<boolean>(false);
 
   const yesterdayStr = addDaysToDateStr(todayStr, -1);
@@ -423,7 +425,7 @@ export function PaymentsPage({
           paymentDate: effectiveDate,
           note: memberNote.trim(),
           months: memberMonths,
-          receiptDataUrl: method === 'Scan' ? memberReceipt : '',
+          receiptDataUrl: memberReceipt,
         });
         onNotify(
           'success',
@@ -468,7 +470,7 @@ export function PaymentsPage({
           phone,
           paymentMethod: method,
           amount: WALKIN_FEE,
-          receiptDataUrl: method === 'Scan' ? walkInReceipt : '',
+          receiptDataUrl: walkInReceipt,
           visitDate: effectiveDate,
         });
         onNotify('success', 'Walk-in Added', `${name} · ${formatPKR(WALKIN_FEE)} (${method})`);
@@ -496,10 +498,12 @@ export function PaymentsPage({
         customerName: name,
         phone,
         promotionType: promoType,
+        receiptDataUrl: promoReceipt,
         visitDate: effectiveDate,
       });
       setPromoName('');
       setPromoPhone('');
+      setPromoReceipt('');
       onNotify('success', 'Promotion Walk-in Added', `${name} · ${promoType}`);
       loadExtraData();
     } catch (err) {
@@ -535,7 +539,7 @@ export function PaymentsPage({
           quantity: qty,
           amount: amt,
           paymentMethod: method,
-          receiptDataUrl: method === 'Scan' ? bevReceipt : '',
+          receiptDataUrl: bevReceipt,
           saleDate: effectiveDate,
           ...(bevCategory === 'Proteins' && proteinNote.trim() && proteinMemberId
             ? { memberId: proteinMemberId, note: proteinNote.trim() }
@@ -598,10 +602,11 @@ export function PaymentsPage({
         await updateExpense(editingExpense.id, { description: desc, amount: amt, expenseDate: editingExpense.expenseDate });
         setEditingExpense(null);
       } else {
-        await createExpense({ description: desc, amount: amt, expenseDate: effectiveDate });
+        await createExpense({ description: desc, amount: amt, expenseDate: effectiveDate, receiptDataUrl: expenseReceipt });
       }
       setExpenseDesc('');
       setExpenseAmount('');
+      setExpenseReceipt('');
       onNotify('success', 'Expense Saved', `${desc} · ${formatPKR(amt)}`);
       loadExtraData();
     } catch (err) {
@@ -809,7 +814,7 @@ export function PaymentsPage({
             </div>
           </div>
 
-          {isScanTab && !editingMemberPay && (
+          {!editingMemberPay && (
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
                 <ImagePlus className="w-3.5 h-3.5" />
@@ -883,7 +888,7 @@ export function PaymentsPage({
             </div>
           </div>
 
-          {isScanTab && !editingWalkIn && (
+          {!editingWalkIn && (
             <div className="flex items-center gap-3 pt-1">
               <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
                 <ImagePlus className="w-3.5 h-3.5" />
@@ -921,6 +926,14 @@ export function PaymentsPage({
                 <span>Add</span>
               </button>
             </div>
+          </div>
+          <div className="flex items-center gap-3 pt-1">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{promoReceipt ? 'Receipt Attached (Change)' : 'Upload Receipt / Proof'}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setPromoReceipt)} />
+            </label>
+            {promoReceipt && <button type="button" onClick={() => setPromoReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
           </div>
         </form>
       )}
@@ -1062,7 +1075,7 @@ export function PaymentsPage({
               </div>
             )}
 
-            {isScanTab && !editingBev && (
+            {!editingBev && (
               <div className="flex items-center gap-3 pt-1">
                 <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
                   <ImagePlus className="w-3.5 h-3.5" />
@@ -1130,14 +1143,27 @@ export function PaymentsPage({
               <div className="md:col-span-3"><input type="number" step="0.01" min="0.01" required value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} placeholder="Amount (RM, e.g. 12.50)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
               <div className="md:col-span-2"><button type="submit" disabled={savingExpense} className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-sm font-semibold rounded-xl cursor-pointer">{editingExpense ? 'Update' : 'Add'}</button></div>
             </div>
+            {!editingExpense && (
+              <div className="flex items-center gap-3 pt-1">
+                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+                  <ImagePlus className="w-3.5 h-3.5" />
+                  <span>{expenseReceipt ? 'Receipt Attached (Change)' : 'Upload Expense Receipt'}</span>
+                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setExpenseReceipt)} />
+                </label>
+                {expenseReceipt && <button type="button" onClick={() => setExpenseReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
+              </div>
+            )}
           </form>
           <div className="gym-card rounded-xl divide-y divide-white/8">
             {expenses.map((ex) => {
               const editLocked = role === 'staff' && isOlderThan24Hours(ex.createdAt);
               return (
-                <div key={ex.id} className="px-5 py-3.5 flex items-center justify-between">
+                <div key={ex.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-sm font-semibold text-white">{ex.description}</span>
                   <div className="flex items-center gap-2.5">
+                    {ex.receiptDataUrl && (
+                      <button type="button" onClick={() => setReceiptPreview(ex.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>
+                    )}
                     <span className="text-sm font-mono font-bold text-red-400">{formatPKR(ex.amount)}</span>
                     <button type="button" disabled={editLocked} onClick={() => { setEditingExpense(ex); setExpenseDesc(ex.description); setExpenseAmount(String(ex.amount)); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
                     {role === 'admin' && <button type="button" onClick={async () => { await deleteExpense(ex.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
@@ -1231,7 +1257,10 @@ export function PaymentsPage({
                       <span className="text-xs font-mono text-zinc-400">{pr.phone}</span>
                       <span className="px-2 py-0.5 text-[11px] font-semibold rounded bg-blue-500/20 text-sky-300 border border-blue-400/30">{pr.promotionType}</span>
                     </div>
-                    {role === 'admin' && <button type="button" onClick={async () => { await deleteWalkInPromotion(pr.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
+                    <div className="flex items-center gap-2">
+                      {pr.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(pr.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
+                      {role === 'admin' && <button type="button" onClick={async () => { await deleteWalkInPromotion(pr.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
+                    </div>
                   </div>
                 ))}
               </div>

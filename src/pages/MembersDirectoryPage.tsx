@@ -44,16 +44,11 @@ interface MembersDirectoryPageProps {
 }
 
 function getRequiredProfileCompletion(m: Member): number {
-  const checks = [
-    Boolean(m.memberId?.trim()),
-    Boolean(m.fullName?.trim()),
-    Boolean(m.phone?.trim()),
-    m.monthlyFee > 0,
-    Boolean(m.startDate?.trim()),
-    Boolean(m.renewalDate?.trim()),
-  ];
-  const filled = checks.filter(Boolean).length;
-  return Math.round((filled / checks.length) * 100);
+  let pct = 25; // Details only
+  if (m.doorAccess && m.doorAccess !== 'Not Yet') pct += 25; // + Door Access
+  if (m.hasIdCard) pct += 25; // + ID Picture
+  if (m.profilePicture) pct += 25; // + Profile Picture
+  return pct;
 }
 
 export function MembersDirectoryPage({
@@ -137,11 +132,7 @@ export function MembersDirectoryPage({
         const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
         if (eff !== 'Expired') return false;
         if (expiredViewMode === 'monthly') {
-          const matchesMonth =
-            m.renewalDate.startsWith(selectedMonth) ||
-            m.startDate.startsWith(selectedMonth) ||
-            m.updatedAt.startsWith(selectedMonth);
-          if (!matchesMonth) return false;
+          if (!m.renewalDate.startsWith(selectedMonth)) return false;
         }
 
         if (q) {
@@ -339,6 +330,11 @@ export function MembersDirectoryPage({
                             <h3 className={`text-base font-bold truncate ${isNewSignup ? 'text-amber-200' : 'text-white'}`}>
                               {displayName}
                             </h3>
+                            {member.doorAccess === 'Not Yet' && (
+                              <p className="text-[11px] font-bold text-red-400 mt-0.5">
+                                Please Setup Face ID
+                              </p>
+                            )}
                           </div>
                         </div>
 

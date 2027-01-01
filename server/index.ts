@@ -29,6 +29,8 @@ function mapMemberRow(row: Record<string, unknown>) {
     discountPercent: Number(row.discount_percent ?? 0),
     profilePicture: (row.profile_picture as string) || '',
     note: (row.note as string) || '',
+    language: ((row.language as string) || 'English') as 'English' | 'Chinese' | 'Burmese' | 'Malay',
+    doorAccess: ((row.door_access as string) || 'Face ID') as 'Face ID' | 'Fingerprint' | 'Password' | 'Not Yet',
     startDate: row.start_date as string,
     renewalDate: row.renewal_date as string,
     status: row.status as 'Active' | 'Expired' | 'Inactive',
@@ -89,6 +91,8 @@ app.post('/api/members', async (req, res) => {
     discountPercent = 0,
     profilePicture = '',
     note = '',
+    language = 'English',
+    doorAccess = 'Face ID',
     startDate,
     renewalDate,
     status,
@@ -127,9 +131,10 @@ app.post('/api/members', async (req, res) => {
       `INSERT INTO members (
         member_id, full_name, phone, address, monthly_fee,
         registration_fee, discount_percent, profile_picture, note,
+        language, door_access,
         start_date, renewal_date, status, has_id_card, id_card_thumb,
         is_demo, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, FALSE, $15)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, FALSE, $17)
       RETURNING *`,
       [
         id,
@@ -141,6 +146,8 @@ app.post('/api/members', async (req, res) => {
         Math.max(0, Math.round(Number(discountPercent) || 0)),
         String(profilePicture || ''),
         trimmedNote,
+        String(language || 'English'),
+        String(doorAccess || 'Face ID'),
         startDate,
         renewalDate,
         status || 'Active',
@@ -191,6 +198,8 @@ app.put('/api/members/:memberId', async (req, res) => {
     discountPercent = 0,
     profilePicture,
     note = '',
+    language = 'English',
+    doorAccess = 'Face ID',
     startDate,
     renewalDate,
     status,
@@ -253,11 +262,13 @@ app.put('/api/members/:memberId', async (req, res) => {
         discount_percent = $7,
         profile_picture = $8,
         note = $9,
-        start_date = $10,
-        renewal_date = $11,
-        status = $12,
-        has_id_card = $13,
-        id_card_thumb = $14,
+        language = $10,
+        door_access = $11,
+        start_date = $12,
+        renewal_date = $13,
+        status = $14,
+        has_id_card = $15,
+        id_card_thumb = $16,
         updated_at = NOW()
       WHERE member_id = $1
       RETURNING *`,
@@ -271,6 +282,8 @@ app.put('/api/members/:memberId', async (req, res) => {
         Math.max(0, Math.round(Number(discountPercent) || 0)),
         nextProfilePic,
         trimmedNote,
+        String(language || 'English'),
+        String(doorAccess || 'Face ID'),
         startDate,
         renewalDate,
         status || 'Active',
@@ -1155,6 +1168,7 @@ function mapPromoRow(row: Record<string, unknown>) {
     customerName: row.customer_name as string,
     phone: row.phone as string,
     promotionType: row.promotion_type as 'Review' | 'TikTok' | 'Instagram' | 'Free',
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     visitDate: row.visit_date as string,
     createdAt: new Date(row.created_at as string).toISOString(),
   };
@@ -1174,7 +1188,7 @@ app.get('/api/walk-in-promotions', async (req, res) => {
 });
 
 app.post('/api/walk-in-promotions', async (req, res) => {
-  const { customerName, phone, promotionType = 'Review', visitDate } = req.body;
+  const { customerName, phone, promotionType = 'Review', visitDate, receiptDataUrl = '' } = req.body;
   const name = String(customerName || '').trim();
   const phoneStr = String(phone || '').trim();
   const validTypes = ['Review', 'TikTok', 'Instagram', 'Free'];
@@ -1186,10 +1200,10 @@ app.post('/api/walk-in-promotions', async (req, res) => {
   }
   try {
     const result = await pool.query(
-      `INSERT INTO walk_in_promotions (customer_name, phone, promotion_type, visit_date)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO walk_in_promotions (customer_name, phone, promotion_type, visit_date, receipt_data_url)
+       VALUES ($1, $2, $3, $4, $5)
        RETURNING *`,
-      [name, phoneStr, pType, date]
+      [name, phoneStr, pType, date, String(receiptDataUrl || '')]
     );
     res.status(201).json(mapPromoRow(result.rows[0]));
   } catch (err) {
@@ -1479,6 +1493,7 @@ function mapExpenseRow(row: Record<string, unknown>) {
     description: row.description as string,
     amount: Number(row.amount ?? 0),
     expenseDate: row.expense_date as string,
+    receiptDataUrl: (row.receipt_data_url as string) || '',
     createdAt: new Date(row.created_at as string).toISOString(),
   };
 }
@@ -1497,9 +1512,9 @@ app.get('/api/expenses', async (req, res) => {
   }
 });
 
-// Add expense (supports decimals/cents)
+// Add expense (supports decimals/cents & receipt)
 app.post('/api/expenses', async (req, res) => {
-  const { description, amount, expenseDate } = req.body;
+  const { description, amount, expenseDate, receiptDataUrl = '' } = req.body;
   const desc = String(description || '').trim();
   const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
   const date = expenseDate || new Date().toISOString().slice(0, 10);
@@ -1511,10 +1526,10 @@ app.post('/api/expenses', async (req, res) => {
 
   try {
     const result = await pool.query(
-      `INSERT INTO expenses (description, amount, expense_date)
-       VALUES ($1, $2, $3)
+      `INSERT INTO expenses (description, amount, expense_date, receipt_data_url)
+       VALUES ($1, $2, $3, $4)
        RETURNING *`,
-      [desc.slice(0, 200), amt, date]
+      [desc.slice(0, 200), amt, date, String(receiptDataUrl || '')]
     );
     res.status(201).json(mapExpenseRow(result.rows[0]));
   } catch (err) {
@@ -1621,6 +1636,345 @@ app.get('/api/grand-total', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Month-wise Backup Export
+app.get('/api/backup/export', async (req, res) => {
+  const month = String(req.query.month || new Date().toISOString().slice(0, 7));
+  try {
+    const [
+      membersRes,
+      mpRes,
+      wiRes,
+      promoRes,
+      bevRes,
+      spRes,
+      expRes,
+      pendRes,
+      stockRes,
+      attRes,
+    ] = await Promise.all([
+      pool.query(
+        `SELECT member_id, full_name, phone, address, monthly_fee, registration_fee, discount_percent,
+                note, language, door_access, start_date, renewal_date, status, has_id_card, created_at
+         FROM members
+         ORDER BY member_id ASC`
+      ),
+      pool.query(
+        `SELECT mp.id, mp.member_id, mp.amount, mp.payment_method, mp.payment_date, mp.note, mp.created_at
+         FROM member_payments mp
+         WHERE TO_CHAR(mp.payment_date, 'YYYY-MM') = $1
+         ORDER BY mp.payment_date ASC, mp.id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, customer_name, phone, payment_method, amount, visit_date, created_at
+         FROM walk_in_customers
+         WHERE TO_CHAR(visit_date, 'YYYY-MM') = $1
+         ORDER BY visit_date ASC, id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, customer_name, phone, promotion_type, visit_date, created_at
+         FROM walk_in_promotions
+         WHERE TO_CHAR(visit_date, 'YYYY-MM') = $1
+         ORDER BY visit_date ASC, id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, category, item_name, quantity, amount, payment_method, note, sale_date, created_at
+         FROM beverage_sales
+         WHERE TO_CHAR(sale_date, 'YYYY-MM') = $1
+         ORDER BY sale_date ASC, id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, staff_name, phone, amount, payment_date, created_at
+         FROM staff_payments
+         WHERE TO_CHAR(payment_date, 'YYYY-MM') = $1
+         ORDER BY payment_date ASC, id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, description, amount, expense_date, created_at
+         FROM expenses
+         WHERE TO_CHAR(expense_date, 'YYYY-MM') = $1
+         ORDER BY expense_date ASC, id ASC`,
+        [month]
+      ),
+      pool.query(
+        `SELECT id, member_id, pending_amount, note, payment_method, created_at
+         FROM pending_payments
+         ORDER BY id ASC`
+      ),
+      pool.query(
+        `SELECT id, item_name, category, unit_price, current_stock, month_start_stock, month_key, is_custom
+         FROM stock_items
+         ORDER BY id ASC`
+      ),
+      pool.query(
+        `SELECT id, member_id, date, month_key, member_month_key, status, note, marked_by
+         FROM attendance
+         WHERE month_key = $1
+         ORDER BY date ASC`,
+        [month]
+      ),
+    ]);
+
+    res.json({
+      month,
+      exportedAt: new Date().toISOString(),
+      Members: membersRes.rows,
+      MemberPayments: mpRes.rows,
+      WalkIns: wiRes.rows,
+      WalkInPromotions: promoRes.rows,
+      BeverageSales: bevRes.rows,
+      StaffPayments: spRes.rows,
+      Expenses: expRes.rows,
+      PendingPayments: pendRes.rows,
+      StockItems: stockRes.rows,
+      Attendance: attRes.rows,
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Month-wise Backup Restore (Import from exported Excel sheets)
+app.post('/api/backup/import', async (req, res) => {
+  const {
+    Members = [],
+    MemberPayments = [],
+    WalkIns = [],
+    WalkInPromotions = [],
+    BeverageSales = [],
+    StaffPayments = [],
+    Expenses = [],
+    PendingPayments = [],
+    StockItems = [],
+    Attendance = [],
+  } = req.body || {};
+
+  const client = await pool.connect();
+  const counts: Record<string, number> = {};
+  try {
+    await client.query('BEGIN');
+
+    counts.Members = 0;
+    for (const r of Members) {
+      if (!r?.member_id) continue;
+      await client.query(
+        `INSERT INTO members (
+          member_id, full_name, phone, address, monthly_fee, registration_fee, discount_percent,
+          note, language, door_access, start_date, renewal_date, status, has_id_card
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+        ON CONFLICT (member_id) DO UPDATE SET
+          full_name = EXCLUDED.full_name,
+          phone = EXCLUDED.phone,
+          address = EXCLUDED.address,
+          monthly_fee = EXCLUDED.monthly_fee,
+          registration_fee = EXCLUDED.registration_fee,
+          discount_percent = EXCLUDED.discount_percent,
+          note = EXCLUDED.note,
+          language = EXCLUDED.language,
+          door_access = EXCLUDED.door_access,
+          start_date = EXCLUDED.start_date,
+          renewal_date = EXCLUDED.renewal_date,
+          status = EXCLUDED.status,
+          updated_at = NOW()`,
+        [
+          String(r.member_id),
+          String(r.full_name || ''),
+          String(r.phone || ''),
+          String(r.address || ''),
+          Number(r.monthly_fee || 0),
+          Number(r.registration_fee || 0),
+          Number(r.discount_percent || 0),
+          String(r.note || ''),
+          String(r.language || 'English'),
+          String(r.door_access || 'Face ID'),
+          String(r.start_date).slice(0, 10),
+          String(r.renewal_date).slice(0, 10),
+          ['Active', 'Inactive', 'Expired'].includes(r.status) ? r.status : 'Active',
+          Boolean(r.has_id_card),
+        ]
+      );
+      counts.Members++;
+    }
+
+    counts.StockItems = 0;
+    for (const r of StockItems) {
+      if (!r?.item_name) continue;
+      await client.query(
+        `INSERT INTO stock_items (item_name, category, unit_price, current_stock, month_start_stock, month_key, is_custom)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)
+         ON CONFLICT (item_name) DO UPDATE SET
+           category = EXCLUDED.category,
+           unit_price = EXCLUDED.unit_price,
+           current_stock = EXCLUDED.current_stock,
+           month_start_stock = EXCLUDED.month_start_stock,
+           month_key = EXCLUDED.month_key`,
+        [
+          String(r.item_name),
+          String(r.category || 'Other'),
+          Number(r.unit_price || 0),
+          Number(r.current_stock || 0),
+          Number(r.month_start_stock || 0),
+          String(r.month_key || ''),
+          Boolean(r.is_custom),
+        ]
+      );
+      counts.StockItems++;
+    }
+
+    counts.MemberPayments = 0;
+    for (const r of MemberPayments) {
+      if (!r?.member_id || !r?.payment_date) continue;
+      await client.query(
+        `INSERT INTO member_payments (member_id, amount, payment_method, payment_date, note)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [
+          String(r.member_id),
+          Number(r.amount || 0),
+          r.payment_method === 'Scan' ? 'Scan' : 'Cash',
+          String(r.payment_date).slice(0, 10),
+          String(r.note || ''),
+        ]
+      );
+      counts.MemberPayments++;
+    }
+
+    counts.WalkIns = 0;
+    for (const r of WalkIns) {
+      if (!r?.customer_name || !r?.visit_date) continue;
+      await client.query(
+        `INSERT INTO walk_in_customers (customer_name, phone, payment_method, amount, visit_date)
+         VALUES ($1,$2,$3,$4,$5)`,
+        [
+          String(r.customer_name),
+          String(r.phone || ''),
+          r.payment_method === 'Scan' ? 'Scan' : 'Cash',
+          Number(r.amount || 7),
+          String(r.visit_date).slice(0, 10),
+        ]
+      );
+      counts.WalkIns++;
+    }
+
+    counts.WalkInPromotions = 0;
+    for (const r of WalkInPromotions) {
+      if (!r?.customer_name || !r?.visit_date) continue;
+      await client.query(
+        `INSERT INTO walk_in_promotions (customer_name, phone, promotion_type, visit_date)
+         VALUES ($1,$2,$3,$4)`,
+        [
+          String(r.customer_name),
+          String(r.phone || ''),
+          ['Review', 'TikTok', 'Instagram', 'Free'].includes(r.promotion_type) ? r.promotion_type : 'Review',
+          String(r.visit_date).slice(0, 10),
+        ]
+      );
+      counts.WalkInPromotions++;
+    }
+
+    counts.BeverageSales = 0;
+    for (const r of BeverageSales) {
+      if (!r?.item_name || !r?.sale_date) continue;
+      await client.query(
+        `INSERT INTO beverage_sales (category, item_name, quantity, amount, payment_method, note, sale_date)
+         VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+        [
+          String(r.category || 'Water'),
+          String(r.item_name),
+          Number(r.quantity || 1),
+          Number(r.amount || 0),
+          r.payment_method === 'Scan' ? 'Scan' : 'Cash',
+          String(r.note || ''),
+          String(r.sale_date).slice(0, 10),
+        ]
+      );
+      counts.BeverageSales++;
+    }
+
+    counts.StaffPayments = 0;
+    for (const r of StaffPayments) {
+      if (!r?.staff_name || !r?.payment_date) continue;
+      await client.query(
+        `INSERT INTO staff_payments (staff_name, phone, amount, payment_date)
+         VALUES ($1,$2,$3,$4)`,
+        [
+          String(r.staff_name),
+          String(r.phone || ''),
+          Number(r.amount || 0),
+          String(r.payment_date).slice(0, 10),
+        ]
+      );
+      counts.StaffPayments++;
+    }
+
+    counts.Expenses = 0;
+    for (const r of Expenses) {
+      if (!r?.description || !r?.expense_date) continue;
+      await client.query(
+        `INSERT INTO expenses (description, amount, expense_date)
+         VALUES ($1,$2,$3)`,
+        [
+          String(r.description),
+          Number(r.amount || 0),
+          String(r.expense_date).slice(0, 10),
+        ]
+      );
+      counts.Expenses++;
+    }
+
+    counts.PendingPayments = 0;
+    for (const r of PendingPayments) {
+      if (!r?.member_id) continue;
+      await client.query(
+        `INSERT INTO pending_payments (member_id, pending_amount, note, payment_method)
+         VALUES ($1,$2,$3,$4)`,
+        [
+          String(r.member_id),
+          Number(r.pending_amount || 0),
+          String(r.note || ''),
+          r.payment_method === 'Scan' ? 'Scan' : 'Cash',
+        ]
+      );
+      counts.PendingPayments++;
+    }
+
+    counts.Attendance = 0;
+    for (const r of Attendance) {
+      if (!r?.id || !r?.member_id || !r?.date) continue;
+      await client.query(
+        `INSERT INTO attendance (id, member_id, date, month_key, member_month_key, status, note, marked_by)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+         ON CONFLICT (member_id, date) DO UPDATE SET
+           status = EXCLUDED.status,
+           note = EXCLUDED.note,
+           updated_at = NOW()`,
+        [
+          String(r.id),
+          String(r.member_id),
+          String(r.date).slice(0, 10),
+          String(r.month_key || String(r.date).slice(0, 7)),
+          String(r.member_month_key || `${r.member_id}__${String(r.date).slice(0, 7)}`),
+          r.status === 'Absent' ? 'Absent' : 'Present',
+          String(r.note || ''),
+          String(r.marked_by || 'admin'),
+        ]
+      );
+      counts.Attendance++;
+    }
+
+    await client.query('COMMIT');
+    res.json({ ok: true, restored: counts });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
   }
 });
 

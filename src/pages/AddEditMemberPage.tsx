@@ -20,7 +20,7 @@ import {
   updateMember,
   validateMemberInput,
 } from '../services/gymService';
-import { Member, MemberFormInput, MembershipStatus } from '../types/gym';
+import { DoorAccessMethod, Member, MemberFormInput, MemberLanguage, MembershipStatus } from '../types/gym';
 
 interface AddEditMemberPageProps {
   mode: 'add' | 'edit';
@@ -63,6 +63,8 @@ export function AddEditMemberPage({
     memberToEdit?.profilePicture || ''
   );
   const [note, setNote] = useState<string>(memberToEdit?.note || '');
+  const [language, setLanguage] = useState<MemberLanguage>(memberToEdit?.language || 'English');
+  const [doorAccess, setDoorAccess] = useState<DoorAccessMethod>(memberToEdit?.doorAccess || 'Face ID');
   const [startDate, setStartDate] = useState<string>(memberToEdit?.startDate || today);
   const [durationMonths, setDurationMonths] = useState<number>(1);
   const [renewalDate, setRenewalDate] = useState<string>(
@@ -177,6 +179,8 @@ export function AddEditMemberPage({
       discountPercent: parsedDiscountAmt,
       profilePicture,
       note: note.trim(),
+      language,
+      doorAccess,
       startDate: startDate || today,
       renewalDate: mode === 'edit' && memberToEdit ? renewalDate : addMonthsToDateStr(startDate || today, durationMonths),
       status,
@@ -396,6 +400,42 @@ export function AddEditMemberPage({
               <option value={3}>3 Months</option>
               <option value={6}>6 Months</option>
               <option value={12}>12 Months</option>
+            </select>
+          </div>
+
+          {/* Language */}
+          <div>
+            <label htmlFor="memberLanguage" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Language
+            </label>
+            <select
+              id="memberLanguage"
+              value={language}
+              onChange={(e) => setLanguage(e.target.value as MemberLanguage)}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+            >
+              <option value="English">English</option>
+              <option value="Chinese">Chinese</option>
+              <option value="Burmese">Burmese</option>
+              <option value="Malay">Malay</option>
+            </select>
+          </div>
+
+          {/* Door Access Setup */}
+          <div>
+            <label htmlFor="doorAccess" className="block text-xs font-medium text-slate-300 mb-1.5">
+              Door Access Setup
+            </label>
+            <select
+              id="doorAccess"
+              value={doorAccess}
+              onChange={(e) => setDoorAccess(e.target.value as DoorAccessMethod)}
+              className="w-full px-3.5 py-2.5 text-sm bg-[#090F1D] border border-blue-400/15 rounded-lg text-white focus:outline-none focus:border-blue-400"
+            >
+              <option value="Face ID">Face ID</option>
+              <option value="Fingerprint">Fingerprint</option>
+              <option value="Password">Password</option>
+              <option value="Not Yet">Not Yet</option>
             </select>
           </div>
 

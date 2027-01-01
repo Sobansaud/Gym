@@ -86,6 +86,9 @@ export const REGEX_PATTERNS = {
   phone: /^[+\d][\d\s-]{5,22}\d$/,
 } as const;
 
+export type MemberLanguage = 'English' | 'Chinese' | 'Burmese' | 'Malay';
+export type DoorAccessMethod = 'Face ID' | 'Fingerprint' | 'Password' | 'Not Yet';
+
 export interface Member {
   memberId: string;
   fullName: string;
@@ -96,6 +99,8 @@ export interface Member {
   discountPercent: number;
   profilePicture?: string;
   note?: string;
+  language?: MemberLanguage;
+  doorAccess?: DoorAccessMethod;
   startDate: string; // YYYY-MM-DD
   renewalDate: string; // YYYY-MM-DD
   status: MembershipStatus;
@@ -117,6 +122,8 @@ export interface MemberFormInput {
   discountPercent?: number;
   profilePicture?: string;
   note?: string;
+  language?: MemberLanguage;
+  doorAccess?: DoorAccessMethod;
   startDate: string;
   renewalDate: string;
   status: MembershipStatus;
@@ -173,6 +180,7 @@ export interface WalkInPromotion {
   customerName: string;
   phone: string;
   promotionType: PromotionType;
+  receiptDataUrl?: string;
   visitDate: string;
   createdAt: string;
 }
@@ -181,6 +189,7 @@ export interface WalkInPromotionInput {
   customerName: string;
   phone: string;
   promotionType: PromotionType;
+  receiptDataUrl?: string;
   visitDate: string;
 }
 
@@ -281,6 +290,7 @@ export interface ExpenseRecord {
   description: string;
   amount: number;
   expenseDate: string;
+  receiptDataUrl?: string;
   createdAt: string;
 }
 
@@ -288,6 +298,7 @@ export interface ExpenseInput {
   description: string;
   amount: number;
   expenseDate: string;
+  receiptDataUrl?: string;
 }
 
 export interface ToastMessage {

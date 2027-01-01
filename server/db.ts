@@ -147,6 +147,8 @@ export async function ensureSchema(): Promise<void> {
     ALTER TABLE member_payments ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
     ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
     ALTER TABLE beverage_sales ADD COLUMN IF NOT EXISTS note VARCHAR(200) NOT NULL DEFAULT '';
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS language VARCHAR(24) NOT NULL DEFAULT 'English';
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS door_access VARCHAR(24) NOT NULL DEFAULT 'Face ID';
 
     CREATE TABLE IF NOT EXISTS walk_in_promotions (
       id SERIAL PRIMARY KEY,
@@ -158,6 +160,9 @@ export async function ensureSchema(): Promise<void> {
     );
 
     CREATE INDEX IF NOT EXISTS idx_walkin_promos_date ON walk_in_promotions(visit_date);
+
+    ALTER TABLE walk_in_promotions ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
+    ALTER TABLE expenses ADD COLUMN IF NOT EXISTS receipt_data_url TEXT NOT NULL DEFAULT '';
 
     CREATE TABLE IF NOT EXISTS stock_items (
       id SERIAL PRIMARY KEY,

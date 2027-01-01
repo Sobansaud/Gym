@@ -216,6 +216,19 @@ export function MemberProfilePage({
                 {formatDisplayDate(member.renewalDate)}
               </dd>
             </div>
+            <div>
+              <dt className="text-xs text-slate-400">Language</dt>
+              <dd className="text-slate-100 font-medium mt-0.5">
+                {member.language || 'English'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-slate-400">Door Access Setup</dt>
+              <dd className={`font-semibold mt-0.5 ${member.doorAccess === 'Not Yet' ? 'text-red-400' : 'text-sky-300'}`}>
+                {member.doorAccess || 'Face ID'}
+                {member.doorAccess === 'Not Yet' ? ' — Please Setup Face ID' : ''}
+              </dd>
+            </div>
             {member.profilePicture && (
               <div>
                 <dt className="text-xs text-slate-400">Profile Photo</dt>
