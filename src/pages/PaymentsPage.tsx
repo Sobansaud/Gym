@@ -35,6 +35,7 @@ import {
   createWalkInPromotion,
   deleteBeverageSale,
   deleteExpense,
+  deleteMemberPayment,
   deletePendingPayment,
   deleteStaffPayment,
   deleteWalkInCustomer,
@@ -1225,6 +1226,24 @@ export function PaymentsPage({
                         )}
                         {p.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(p.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
                         <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(p.amount)}</span>
+                        {role === 'admin' && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await deleteMemberPayment(p.id);
+                                onNotify('info', 'Payment Deleted', `${p.fullName}'s payment was removed.`);
+                              } catch (err) {
+                                onNotify('error', 'Delete Failed', err instanceof Error ? err.message : String(err));
+                              }
+                            }}
+                            className="p-1.5 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                            aria-label="Delete member payment"
+                            title="Delete"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
