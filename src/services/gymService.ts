@@ -792,3 +792,37 @@ export async function restoreMonthlyBackup(
     body: JSON.stringify(payload),
   });
 }
+
+export interface SharwanPayload {
+  date: string;
+  yesterdayDate?: string;
+  autoYesterdayAmount?: number;
+  yesterdayAmount: number;
+  todayAmount: number;
+  amountWithStaff: number;
+  drinksWaterCash: number;
+  drinksWaterScan: number;
+  sharwanExpense: number;
+  expenseNote: string;
+  grandTotal: number;
+  amountWithSharwan: number;
+  saved: boolean;
+}
+
+export async function fetchSharwanData(dateStr: string): Promise<SharwanPayload> {
+  return apiJson<SharwanPayload>(`/api/sharwan?date=${encodeURIComponent(dateStr)}`);
+}
+
+export async function saveSharwanData(input: {
+  date: string;
+  yesterdayAmount: number;
+  todayAmount: number;
+  amountWithStaff: number;
+  sharwanExpense: number;
+  expenseNote: string;
+}): Promise<SharwanPayload> {
+  return apiJson<SharwanPayload>('/api/sharwan', {
+    method: 'PUT',
+    body: JSON.stringify(input),
+  });
+}

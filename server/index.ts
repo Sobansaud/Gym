@@ -1978,6 +1978,133 @@ app.post('/api/backup/import', async (req, res) => {
   }
 });
 
+// Sharwan Portal endpoints
+app.get('/api/sharwan', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const prevDt = new Date(y, (m || 1) - 1, (d || 1) - 1);
+  const yesterdayStr = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}-${String(prevDt.getDate()).padStart(2, '0')}`;
+
+  try {
+    const [curRes, prevRes, bevRes] = await Promise.all([
+      pool.query('SELECT * FROM sharwan_records WHERE record_date = $1', [dateStr]),
+      pool.query('SELECT grand_total FROM sharwan_records WHERE record_date = $1', [yesterdayStr]),
+      pool.query(
+        `SELECT payment_method, COALESCE(SUM(amount), 0)::numeric AS total
+         FROM beverage_sales
+         WHERE sale_date = $1 AND category IN ('Water', 'Drinks')
+         GROUP BY payment_method`,
+        [dateStr]
+      ),
+    ]);
+
+    let drinksWaterCash = 0;
+    let drinksWaterScan = 0;
+    bevRes.rows.forEach((r) => {
+      if (r.payment_method === 'Scan') drinksWaterScan = Number(r.total || 0);
+      else drinksWaterCash = Number(r.total || 0);
+    });
+
+    const autoYesterdayAmount = prevRes.rowCount ? Number(prevRes.rows[0].grand_total || 0) : 0;
+    const row = curRes.rows[0];
+    const yesterdayAmount = row ? Number(row.yesterday_amount || 0) : autoYesterdayAmount;
+    const todayAmount = row ? Number(row.today_amount || 0) : 0;
+    const amountWithStaff = row ? Number(row.amount_with_staff || 0) : 0;
+    const sharwanExpense = row ? Number(row.sharwan_expense || 0) : 0;
+    const expenseNote = row ? String(row.expense_note || '') : '';
+    const grandTotal =
+      Math.round(
+        (yesterdayAmount + todayAmount + amountWithStaff - drinksWaterCash - sharwanExpense) * 100
+      ) / 100;
+
+    res.json({
+      date: dateStr,
+      yesterdayDate: yesterdayStr,
+      autoYesterdayAmount,
+      yesterdayAmount,
+      todayAmount,
+      amountWithStaff,
+      drinksWaterCash,
+      drinksWaterScan,
+      sharwanExpense,
+      expenseNote,
+      grandTotal,
+      amountWithSharwan: grandTotal,
+      saved: Boolean(row),
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+app.put('/api/sharwan', async (req, res) => {
+  const {
+    date,
+    yesterdayAmount = 0,
+    todayAmount = 0,
+    amountWithStaff = 0,
+    sharwanExpense = 0,
+    expenseNote = '',
+  } = req.body || {};
+  const dateStr = String(date || new Date().toISOString().slice(0, 10));
+
+  try {
+    const bevRes = await pool.query(
+      `SELECT payment_method, COALESCE(SUM(amount), 0)::numeric AS total
+       FROM beverage_sales
+       WHERE sale_date = $1 AND category IN ('Water', 'Drinks')
+       GROUP BY payment_method`,
+      [dateStr]
+    );
+    let drinksWaterCash = 0;
+    let drinksWaterScan = 0;
+    bevRes.rows.forEach((r) => {
+      if (r.payment_method === 'Scan') drinksWaterScan = Number(r.total || 0);
+      else drinksWaterCash = Number(r.total || 0);
+    });
+
+    const yAmt = Math.round((Number(yesterdayAmount) || 0) * 100) / 100;
+    const tAmt = Math.round((Number(todayAmount) || 0) * 100) / 100;
+    const sAmt = Math.round((Number(amountWithStaff) || 0) * 100) / 100;
+    const eAmt = Math.max(0, Math.round((Number(sharwanExpense) || 0) * 100) / 100);
+    const note = String(expenseNote || '').trim().slice(0, 200);
+    const grandTotal =
+      Math.round((yAmt + tAmt + sAmt - drinksWaterCash - eAmt) * 100) / 100;
+
+    await pool.query(
+      `INSERT INTO sharwan_records (
+        record_date, yesterday_amount, today_amount, amount_with_staff,
+        sharwan_expense, expense_note, grand_total, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+      ON CONFLICT (record_date) DO UPDATE SET
+        yesterday_amount = EXCLUDED.yesterday_amount,
+        today_amount = EXCLUDED.today_amount,
+        amount_with_staff = EXCLUDED.amount_with_staff,
+        sharwan_expense = EXCLUDED.sharwan_expense,
+        expense_note = EXCLUDED.expense_note,
+        grand_total = EXCLUDED.grand_total,
+        updated_at = NOW()`,
+      [dateStr, yAmt, tAmt, sAmt, eAmt, note, grandTotal]
+    );
+
+    res.json({
+      date: dateStr,
+      yesterdayAmount: yAmt,
+      todayAmount: tAmt,
+      amountWithStaff: sAmt,
+      drinksWaterCash,
+      drinksWaterScan,
+      sharwanExpense: eAmt,
+      expenseNote: note,
+      grandTotal,
+      amountWithSharwan: grandTotal,
+      saved: true,
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
 ensureSchema()
   .then(() => {
     app.listen(PORT, () => {

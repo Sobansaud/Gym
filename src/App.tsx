@@ -42,6 +42,7 @@ import { PaymentsPage } from './pages/PaymentsPage';
 import { PaymentDatePage } from './pages/PaymentDatePage';
 import { GrandTotalPage } from './pages/GrandTotalPage';
 import { StockPage } from './pages/StockPage';
+import { SharwanPortalPage } from './pages/SharwanPortalPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 
 const DEFAULT_EXPIRING_SOON_DAYS = 7;
@@ -49,12 +50,13 @@ const DEFAULT_MONTHLY_FEE = 110;
 const ADMIN_PASSWORD = 'Gym12345@';
 const ADMIN_AUTH_KEY = 'tough_gym_admin_authed';
 
-type PortalRoute = 'welcome' | 'admin' | 'staff';
+type PortalRoute = 'welcome' | 'admin' | 'staff' | 'sharwan';
 
 function parseRouteFromPath(pathname: string): PortalRoute {
   const clean = pathname.replace(/\/+$/, '').toLowerCase();
   if (clean === '/admin') return 'admin';
   if (clean === '/staff') return 'staff';
+  if (clean === '/sharwan') return 'sharwan';
   return 'welcome';
 }
 
@@ -529,6 +531,31 @@ function AdminPasswordGate({
   );
 }
 
+function SharwanShell({ onExitPortal }: { onExitPortal: () => void }) {
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const notify = useCallback(
+    (type: ToastMessage['type'], title: string, message?: string) => {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      const cleanMessage = message ? cleanUserErrorMessage(message) : undefined;
+      setToasts((prev) => [...prev, { id, type, title, message: cleanMessage }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 3600);
+    },
+    []
+  );
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  return (
+    <>
+      <SharwanPortalPage onExitPortal={onExitPortal} onNotify={notify} />
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+    </>
+  );
+}
+
 export default function App() {
   const [route, setRoute] = useState<PortalRoute>(() =>
     parseRouteFromPath(window.location.pathname)
@@ -546,7 +573,14 @@ export default function App() {
   }, []);
 
   const navigateRoute = (next: PortalRoute) => {
-    const targetPath = next === 'admin' ? '/admin' : next === 'staff' ? '/staff' : '/';
+    const targetPath =
+      next === 'admin'
+        ? '/admin'
+        : next === 'staff'
+          ? '/staff'
+          : next === 'sharwan'
+            ? '/sharwan'
+            : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
@@ -575,6 +609,9 @@ export default function App() {
       )}
       {route === 'staff' && (
         <GymManagementShell role="staff" onExitPortal={handleExitPortal} />
+      )}
+      {route === 'sharwan' && (
+        <SharwanShell onExitPortal={handleExitPortal} />
       )}
     </ErrorBoundary>
   );

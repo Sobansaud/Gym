@@ -180,6 +180,17 @@ export async function ensureSchema(): Promise<void> {
       name VARCHAR(100) PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    CREATE TABLE IF NOT EXISTS sharwan_records (
+      record_date DATE PRIMARY KEY,
+      yesterday_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      today_amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      amount_with_staff NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      sharwan_expense NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      expense_note VARCHAR(200) NOT NULL DEFAULT '',
+      grand_total NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
 
   // One-time migration: shift legacy auto-expired members into Inactive

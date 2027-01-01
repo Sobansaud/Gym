@@ -174,24 +174,22 @@ export function markWhatsAppSent(memberId: string): void {
 }
 
 /**
- * A member is considered "New" or "Rejoin" during their first month from startDate
+ * A member is considered "New" or "Rejoin" during the calendar month they were added
  * ONLY when their name starts with "New" or "Rejoin" (case-insensitive).
- * Once today >= addMonthsToDateStr(startDate, 1), the highlight and prefix are removed.
+ * On the 1st day of the next month (e.g. added 25 Dec -> 1 Jan), the highlight and prefix are removed.
  */
 export function isNewMemberActive(startDate: string, fullName: string, todayStr: string = getTodayStr()): boolean {
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return false;
-  const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
-  if (todayStr >= oneMonthAfterStart) return false;
+  if (todayStr.slice(0, 7) > startDate.slice(0, 7)) return false;
   return /^\s*(new|rejoin)\b/i.test(fullName);
 }
 
 /**
- * Strips leading "New " / "Rejoin " from a member's name once 1 month has passed since startDate.
+ * Strips leading "New " / "Rejoin " from a member's name starting the 1st of the next calendar month.
  */
 export function getMemberDisplayName(fullName: string, startDate: string, todayStr: string = getTodayStr()): string {
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) return fullName;
-  const oneMonthAfterStart = addMonthsToDateStr(startDate, 1);
-  if (todayStr >= oneMonthAfterStart) {
+  if (todayStr.slice(0, 7) > startDate.slice(0, 7)) {
     return fullName.replace(/^\s*(new|rejoin)\s+/i, '');
   }
   return fullName;
