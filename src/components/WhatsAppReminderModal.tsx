@@ -3,6 +3,7 @@ import { Globe, MessageCircle, Send, X } from 'lucide-react';
 import {
   formatWhatsAppPhone,
   getDaysUntil,
+  getMemberDisplayName,
   getTodayStr,
   markWhatsAppSent,
 } from '../lib/dateUtils';
@@ -144,8 +145,9 @@ export function WhatsAppReminderModal({
     if (!member || !resolved) return;
     setSelectedLang('en');
     if (resolved.stage === 'overdue-custom') {
+      const displayName = getMemberDisplayName(member.fullName, member.startDate);
       setCustomMessage(
-        `Hello ${member.fullName},\n\nHope you’re doing well! 😊\n\nYour monthly gym membership fee is ${resolved.overdueDays} days overdue.\n\nKindly arrange your payment as soon as possible.\n\nThank you for being a valued member of our gym! 🙏🏻`
+        `Hello ${displayName},\n\nHope you’re doing well! 😊\n\nYour monthly gym membership fee is ${resolved.overdueDays} days overdue.\n\nKindly arrange your payment as soon as possible.\n\nThank you for being a valued member of our gym! 🙏🏻`
       );
     } else {
       setCustomMessage('');
@@ -164,13 +166,14 @@ export function WhatsAppReminderModal({
   };
 
   const handleLanguagePick = (lang: ReminderLanguage) => {
+    const displayName = getMemberDisplayName(member.fullName, member.startDate);
     if (isCustomOverdue) {
       setSelectedLang(lang);
-      const translated = buildLocalizedTemplate(member.fullName, 'overdue-3', lang);
+      const translated = buildLocalizedTemplate(displayName, 'overdue-3', lang);
       setCustomMessage(translated);
       return;
     }
-    const text = buildLocalizedTemplate(member.fullName, resolved.stage, lang);
+    const text = buildLocalizedTemplate(displayName, resolved.stage, lang);
     openWhatsAppWithText(text);
   };
 
@@ -193,7 +196,7 @@ export function WhatsAppReminderModal({
                   : 'Select WhatsApp Language'}
               </h3>
               <p className="text-xs text-zinc-400 mt-0.5">
-                {member.fullName} · <span className="font-mono">{member.phone}</span>
+                {getMemberDisplayName(member.fullName, member.startDate)} · <span className="font-mono">{member.phone}</span>
               </p>
             </div>
           </div>

@@ -72,7 +72,7 @@ function GymManagementShell({
   const [prevNav, setPrevNav] = useState<NavSection>('members-directory');
 
   const [hubTab, setHubTab] = useState<MembersHubTab>('add-member');
-  const [directoryTab, setDirectoryTab] = useState<MembersDirectoryTab>('total-members');
+  const [directoryTab, setDirectoryTab] = useState<MembersDirectoryTab>('active-members');
   const [attendanceTab, setAttendanceTab] = useState<AttendanceSectionTab>('members-attendance');
   const [paymentsTab, setPaymentsTab] = useState<PaymentsTab>('members-cash');
   const [paymentDateTab, setPaymentDateTab] = useState<PaymentDateTab>('tomorrow');
@@ -176,7 +176,7 @@ function GymManagementShell({
       setMemberToEdit(null);
       setHubTab('add-member');
     } else if (section === 'members-directory') {
-      setDirectoryTab('total-members');
+      setDirectoryTab('active-members');
     } else if (section === 'attendance-section') {
       setAttendanceTab('members-attendance');
     } else if (section === 'payments-section') {

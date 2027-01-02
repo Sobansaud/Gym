@@ -194,3 +194,23 @@ export function getMemberDisplayName(fullName: string, startDate: string, todayS
   }
   return fullName;
 }
+
+/**
+ * Formats an ISO timestamp in Malaysia Time (Asia/Kuala_Lumpur), e.g. "02 Jan 2027, 04:25 pm MYT".
+ */
+export function formatMalaysiaDateTime(isoStr?: string | null): string {
+  if (!isoStr) return '';
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return '';
+  return (
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(d) + ' MYT'
+  );
+}

@@ -7,6 +7,7 @@ import {
   Pencil,
   Trash2,
   Upload,
+  User,
   X,
 } from 'lucide-react';
 import {
@@ -14,6 +15,7 @@ import {
   formatDisplayDate,
   formatPKR,
   getDaysUntil,
+  getMemberDisplayName,
   getTodayStr,
   isExpiringSoon,
 } from '../lib/dateUtils';
@@ -134,15 +136,33 @@ export function MemberProfilePage({
           <button
             type="button"
             onClick={onBack}
-            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-blue-400/15 text-slate-300 cursor-pointer"
+            className="p-2 rounded-lg bg-[#0F172A] hover:bg-[#1E293B] border border-blue-400/15 text-slate-300 cursor-pointer shrink-0"
             aria-label="Back to Members"
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
+          {member.profilePicture ? (
+            <button
+              type="button"
+              onClick={() => setProfilePhotoOpen(true)}
+              className="w-12 h-12 rounded-full overflow-hidden border-2 border-cyan-400/40 bg-[#0F172A] shrink-0 cursor-pointer hover:border-cyan-400 transition-colors"
+              title="View Profile Picture"
+            >
+              <img
+                src={member.profilePicture}
+                alt={getMemberDisplayName(member.fullName, member.startDate, todayStr)}
+                className="w-full h-full object-cover"
+              />
+            </button>
+          ) : (
+            <div className="w-12 h-12 rounded-full border border-blue-400/20 bg-[#0F172A] flex items-center justify-center shrink-0">
+              <User className="w-6 h-6 text-slate-500" />
+            </div>
+          )}
           <div>
             <div className="flex flex-wrap items-center gap-2.5">
               <h2 className="text-2xl font-bold text-white font-display tracking-tight">
-                {member.fullName}
+                {getMemberDisplayName(member.fullName, member.startDate, todayStr)}
               </h2>
               <StatusLabel status={effectiveStatus} expiringSoon={expSoon} daysLeft={daysLeft} />
             </div>

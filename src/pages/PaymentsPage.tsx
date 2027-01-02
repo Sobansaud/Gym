@@ -24,7 +24,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { addDaysToDateStr, formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
+import { addDaysToDateStr, formatDisplayDate, formatMalaysiaDateTime, formatPKR, getTodayStr } from '../lib/dateUtils';
 import { compressIdCardImage } from '../lib/imageUtils';
 import {
   createBeverageSale,
@@ -141,6 +141,7 @@ export function PaymentsPage({
   // Pay Pending modal state
   const [payTarget, setPayTarget] = useState<PendingPayment | null>(null);
   const [customPayAmount, setCustomPayAmount] = useState<string>('');
+  const [pendingPayMethod, setPendingPayMethod] = useState<'Cash' | 'Scan'>('Cash');
   const [payingPending, setPayingPending] = useState<boolean>(false);
 
   // Edit Pending modal state (Admin only)
@@ -455,6 +456,7 @@ export function PaymentsPage({
           paymentMethod: method,
           paymentDate: editingMemberPay.paymentDate,
           note: memberNote.trim(),
+          receiptDataUrl: memberReceipt,
         });
         setEditingMemberPay(null);
         onNotify('success', 'Payment Updated', `${formatPKR(amt)} (${method})`);
@@ -502,6 +504,7 @@ export function PaymentsPage({
           paymentMethod: method,
           amount: WALKIN_FEE,
           visitDate: editingWalkIn.visitDate,
+          receiptDataUrl: walkInReceipt,
         });
         setEditingWalkIn(null);
         onNotify('success', 'Walk-in Updated', `${name} · ${formatPKR(WALKIN_FEE)}`);
@@ -570,6 +573,7 @@ export function PaymentsPage({
           amount: amt,
           paymentMethod: method,
           saleDate: editingBev.saleDate,
+          receiptDataUrl: bevReceipt,
         });
         setEditingBev(null);
         onNotify('success', 'Sale Updated', `${label} × ${qty} · ${formatPKR(amt)}`);
@@ -644,7 +648,12 @@ export function PaymentsPage({
     setSavingExpense(true);
     try {
       if (editingExpense) {
-        await updateExpense(editingExpense.id, { description: desc, amount: amt, expenseDate: editingExpense.expenseDate });
+        await updateExpense(editingExpense.id, {
+          description: desc,
+          amount: amt,
+          expenseDate: editingExpense.expenseDate,
+          receiptDataUrl: expenseReceipt,
+        });
         setEditingExpense(null);
       } else {
         await createExpense({ description: desc, amount: amt, expenseDate: effectiveDate, receiptDataUrl: expenseReceipt });
@@ -671,12 +680,12 @@ export function PaymentsPage({
         mode,
         customAmount: mode === 'custom' ? customAmt : undefined,
         paymentDate: effectiveDate,
-        paymentMethod: payTarget.paymentMethod,
+        paymentMethod: pendingPayMethod,
       });
       onNotify(
         'success',
         res.cleared ? 'Pending Cleared' : 'Partial Pending Paid',
-        `${payTarget.fullName} paid ${formatPKR(res.paidAmount)}.`
+        `${payTarget.fullName} paid ${formatPKR(res.paidAmount)} (${pendingPayMethod}).`
       );
       setPayTarget(null);
       setCustomPayAmount('');
@@ -889,16 +898,14 @@ export function PaymentsPage({
             </div>
           </div>
 
-          {!editingMemberPay && (
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>{memberReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setMemberReceipt)} />
-              </label>
-              {memberReceipt && <button type="button" onClick={() => setMemberReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-3 pt-1">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{memberReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setMemberReceipt)} />
+            </label>
+            {memberReceipt && <button type="button" onClick={() => setMemberReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
+          </div>
         </form>
       )}
 
@@ -963,16 +970,14 @@ export function PaymentsPage({
             </div>
           </div>
 
-          {!editingWalkIn && (
-            <div className="flex items-center gap-3 pt-1">
-              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
-                <ImagePlus className="w-3.5 h-3.5" />
-                <span>{walkInReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
-                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setWalkInReceipt)} />
-              </label>
-              {walkInReceipt && <button type="button" onClick={() => setWalkInReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
-            </div>
-          )}
+          <div className="flex items-center gap-3 pt-1">
+            <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+              <ImagePlus className="w-3.5 h-3.5" />
+              <span>{walkInReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setWalkInReceipt)} />
+            </label>
+            {walkInReceipt && <button type="button" onClick={() => setWalkInReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
+          </div>
         </form>
       )}
 
@@ -1150,16 +1155,14 @@ export function PaymentsPage({
               </div>
             )}
 
-            {!editingBev && (
-              <div className="flex items-center gap-3 pt-1">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  <span>{bevReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setBevReceipt)} />
-                </label>
-                {bevReceipt && <button type="button" onClick={() => setBevReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
-              </div>
-            )}
+            <div className="flex items-center gap-3 pt-1">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{bevReceipt ? 'Receipt Attached (Change)' : 'Upload Payment Receipt'}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setBevReceipt)} />
+              </label>
+              {bevReceipt && <button type="button" onClick={() => setBevReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
+            </div>
           </form>
         </>
       )}
@@ -1226,29 +1229,32 @@ export function PaymentsPage({
               <div className="md:col-span-3"><input type="number" step="0.01" min="0.01" required value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} placeholder="Amount (RM, e.g. 12.50)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
               <div className="md:col-span-2"><button type="submit" disabled={savingExpense} className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-sm font-semibold rounded-xl cursor-pointer">{editingExpense ? 'Update' : 'Add'}</button></div>
             </div>
-            {!editingExpense && (
-              <div className="flex items-center gap-3 pt-1">
-                <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
-                  <ImagePlus className="w-3.5 h-3.5" />
-                  <span>{expenseReceipt ? 'Receipt Attached (Change)' : 'Upload Expense Receipt'}</span>
-                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setExpenseReceipt)} />
-                </label>
-                {expenseReceipt && <button type="button" onClick={() => setExpenseReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
-              </div>
-            )}
+            <div className="flex items-center gap-3 pt-1">
+              <label className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-sky-300 bg-sky-500/10 border border-sky-400/25 rounded-lg cursor-pointer">
+                <ImagePlus className="w-3.5 h-3.5" />
+                <span>{expenseReceipt ? 'Receipt Attached (Change)' : 'Upload Expense Receipt'}</span>
+                <input type="file" accept="image/*" className="hidden" onChange={(e) => handleReceiptUpload(e.target.files?.[0], setExpenseReceipt)} />
+              </label>
+              {expenseReceipt && <button type="button" onClick={() => setExpenseReceipt('')} className="text-xs text-red-400 cursor-pointer">Remove</button>}
+            </div>
           </form>
           <div className="gym-card rounded-xl divide-y divide-white/8">
             {expenses.map((ex) => {
               const editLocked = role === 'staff' && isOlderThan24Hours(ex.createdAt);
               return (
                 <div key={ex.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-white">{ex.description}</span>
+                  <div>
+                    <span className="text-sm font-semibold text-white">{ex.description}</span>
+                    {ex.createdAt && (
+                      <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{formatMalaysiaDateTime(ex.createdAt)}</p>
+                    )}
+                  </div>
                   <div className="flex items-center gap-2.5">
                     {ex.receiptDataUrl && (
                       <button type="button" onClick={() => setReceiptPreview(ex.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>
                     )}
                     <span className="text-sm font-mono font-bold text-red-400">{formatPKR(ex.amount)}</span>
-                    <button type="button" disabled={editLocked} onClick={() => { setEditingExpense(ex); setExpenseDesc(ex.description); setExpenseAmount(String(ex.amount)); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
+                    <button type="button" disabled={editLocked} onClick={() => { setEditingExpense(ex); setExpenseDesc(ex.description); setExpenseAmount(String(ex.amount)); setExpenseReceipt(ex.receiptDataUrl || ''); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
                     {role === 'admin' && <button type="button" onClick={async () => { await deleteExpense(ex.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
                   </div>
                 </div>
@@ -1284,6 +1290,9 @@ export function PaymentsPage({
                       <div className="min-w-0">
                         <span className="text-xs font-mono text-zinc-400 mr-2">{p.memberId}</span>
                         <button type="button" onClick={() => onOpenMemberProfile(p.memberId)} className="text-sm font-semibold text-white hover:underline cursor-pointer">{p.fullName}</button>
+                        {p.createdAt && (
+                          <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{formatMalaysiaDateTime(p.createdAt)}</p>
+                        )}
                         {hasUserNote && <p className="text-xs text-amber-300/90 mt-0.5 truncate max-w-xs sm:max-w-md">{rawNote}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -1308,6 +1317,25 @@ export function PaymentsPage({
                         )}
                         {p.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(p.receiptDataUrl!)} className="text-xs font-semibold text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
                         <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(p.amount)}</span>
+                        {role === 'admin' && activeTab === 'members-cash' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingMemberPay(p);
+                              setSelectedMemberId(p.memberId);
+                              setMemberSearchText(`${p.memberId} — ${p.fullName}`);
+                              setMemberAmount(String(p.amount));
+                              setMemberNote(p.note || '');
+                              setMemberReceipt(p.receiptDataUrl || '');
+                              window.scrollTo({ top: 0, behavior: 'smooth' });
+                            }}
+                            className="p-1.5 text-zinc-300 hover:text-white hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                            aria-label="Edit member cash payment"
+                            title="Edit"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                        )}
                         {role === 'admin' && (
                           <button
                             type="button"
@@ -1337,11 +1365,14 @@ export function PaymentsPage({
               <div className="divide-y divide-white/8">
                 {activeWalkInList.map((w) => (
                   <div key={w.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3"><span className="text-sm font-semibold text-white">{w.customerName}</span><span className="text-xs font-mono text-zinc-400 flex items-center gap-1"><Phone className="w-3 h-3" />{w.phone}</span></div>
+                    <div>
+                      <div className="flex items-center gap-3"><span className="text-sm font-semibold text-white">{w.customerName}</span><span className="text-xs font-mono text-zinc-400 flex items-center gap-1"><Phone className="w-3 h-3" />{w.phone}</span></div>
+                      {w.createdAt && <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{formatMalaysiaDateTime(w.createdAt)}</p>}
+                    </div>
                     <div className="flex items-center gap-2.5">
                       {w.receiptDataUrl && <button type="button" onClick={() => setReceiptPreview(w.receiptDataUrl!)} className="text-xs text-sky-300 hover:underline cursor-pointer">View Receipt</button>}
                       <span className="text-sm font-mono font-bold text-emerald-400">{formatPKR(w.amount)}</span>
-                      <button type="button" disabled={role === 'staff' && isOlderThan24Hours(w.createdAt)} onClick={() => { setEditingWalkIn(w); setWalkInName(w.customerName); setWalkInPhone(w.phone); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
+                      <button type="button" disabled={role === 'staff' && isOlderThan24Hours(w.createdAt)} onClick={() => { setEditingWalkIn(w); setWalkInName(w.customerName); setWalkInPhone(w.phone); setWalkInReceipt(w.receiptDataUrl || ''); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
                       {role === 'admin' && <button type="button" onClick={() => deleteWalkInCustomer(w.id)} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
                     </div>
                   </div>
@@ -1380,6 +1411,7 @@ export function PaymentsPage({
                           <span className="text-sm font-semibold text-white">{b.itemName}</span>
                           <span className="text-xs font-mono text-zinc-400">Qty: {b.quantity}</span>
                         </div>
+                        {b.createdAt && <p className="text-[11px] font-mono text-zinc-400 mt-0.5">{formatMalaysiaDateTime(b.createdAt)}</p>}
                         {hasNote && <p className="text-xs text-amber-300/90 mt-0.5 truncate max-w-xs sm:max-w-md">{b.note}</p>}
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
@@ -1433,7 +1465,7 @@ export function PaymentsPage({
                     </div>
                     <div className="flex items-center gap-2.5">
                       <span className="text-sm font-mono font-bold text-amber-300">{formatPKR(pp.pendingAmount)}</span>
-                      <button type="button" onClick={() => { setPayTarget(pp); setCustomPayAmount(String(pp.pendingAmount)); }} className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white rounded-lg cursor-pointer">Pay</button>
+                      <button type="button" onClick={() => { setPayTarget(pp); setCustomPayAmount(String(pp.pendingAmount)); setPendingPayMethod(pp.paymentMethod || 'Cash'); }} className="px-3.5 py-1.5 text-xs font-semibold bg-gradient-to-r from-blue-600 to-sky-500 text-white rounded-lg cursor-pointer">Pay</button>
                       {role === 'admin' && (
                         <>
                           <button
@@ -1470,12 +1502,31 @@ export function PaymentsPage({
               <h3 className="text-base font-bold text-white font-display">Pay Pending ({payTarget.fullName})</h3>
               <button type="button" onClick={() => setPayTarget(null)} className="text-zinc-400 cursor-pointer"><X className="w-4 h-4" /></button>
             </div>
+            <div>
+              <p className="text-xs text-zinc-400 mb-1.5">Payment Method</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(['Cash', 'Scan'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPendingPayMethod(m)}
+                    className={`py-2 text-xs font-semibold rounded-xl border cursor-pointer transition-colors ${
+                      pendingPayMethod === m
+                        ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white border-blue-400/50'
+                        : 'bg-[#060B18] text-zinc-300 border-blue-400/15 hover:text-white'
+                    }`}
+                  >
+                    {m}
+                  </button>
+                ))}
+              </div>
+            </div>
             <button type="button" disabled={payingPending} onClick={() => handlePayPending('full')} className="w-full py-3 bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-bold rounded-xl cursor-pointer">
-              Paid Full ({formatPKR(payTarget.pendingAmount)})
+              Paid Full ({formatPKR(payTarget.pendingAmount)}) · {pendingPayMethod}
             </button>
             <div className="flex gap-2">
               <input type="number" min={1} value={customPayAmount} onChange={(e) => setCustomPayAmount(e.target.value)} placeholder="Custom RM" className="flex-1 px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white" />
-              <button type="button" disabled={payingPending} onClick={() => handlePayPending('custom')} className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl cursor-pointer">Pay Custom</button>
+              <button type="button" disabled={payingPending} onClick={() => handlePayPending('custom')} className="px-4 py-2 bg-blue-600 text-white text-xs font-semibold rounded-xl cursor-pointer">Pay Custom ({pendingPayMethod})</button>
             </div>
           </div>
         </div>

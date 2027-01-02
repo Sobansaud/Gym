@@ -705,11 +705,12 @@ app.post('/api/walk-ins', async (req, res) => {
 // Update walk-in customer
 app.put('/api/walk-ins/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const { customerName, phone, paymentMethod, amount = 500, visitDate } = req.body;
+  const { customerName, phone, paymentMethod, amount = 500, visitDate, receiptDataUrl } = req.body;
   const name = String(customerName || '').trim();
   const phoneStr = String(phone || '').trim();
   const method = paymentMethod === 'Scan' ? 'Scan' : 'Cash';
   const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const receiptVal = receiptDataUrl === undefined ? null : String(receiptDataUrl || '');
 
   if (!name || !phoneStr) {
     res.status(400).json({ error: 'Customer name and phone number are required.' });
@@ -724,10 +725,11 @@ app.put('/api/walk-ins/:id', async (req, res) => {
         payment_method = $4,
         amount = $5,
         visit_date = COALESCE($6, visit_date),
+        receipt_data_url = COALESCE($7, receipt_data_url),
         updated_at = NOW()
       WHERE id = $1
       RETURNING *`,
-      [id, name, phoneStr, method, amt, visitDate || null]
+      [id, name, phoneStr, method, amt, visitDate || null, receiptVal]
     );
     if (!result.rowCount) {
       res.status(404).json({ error: 'Walk-in customer not found.' });
@@ -923,17 +925,19 @@ app.post('/api/member-payments', async (req, res) => {
 // Update a member payment
 app.put('/api/member-payments/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const { memberId, amount, note = '' } = req.body;
+  const { memberId, amount, note = '', receiptDataUrl } = req.body;
   const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const receiptVal = receiptDataUrl === undefined ? null : String(receiptDataUrl || '');
   try {
     const result = await pool.query(
       `UPDATE member_payments SET
         member_id = COALESCE($2, member_id),
         amount = $3,
-        note = $4
+        note = $4,
+        receipt_data_url = COALESCE($5, receipt_data_url)
       WHERE id = $1
       RETURNING id`,
-      [id, memberId || null, amt, String(note).slice(0, 200)]
+      [id, memberId || null, amt, String(note).slice(0, 200), receiptVal]
     );
     if (!result.rowCount) {
       res.status(404).json({ error: 'Payment record not found.' });
@@ -1420,11 +1424,12 @@ app.delete('/api/stock/:id', async (req, res) => {
 // Update beverage / protein sale
 app.put('/api/beverage-sales/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const { category, itemName = '', quantity = 1, amount } = req.body;
+  const { category, itemName = '', quantity = 1, amount, receiptDataUrl } = req.body;
   const validCat = category === 'Drinks' || category === 'Proteins' ? category : 'Water';
   const qty = Math.max(1, Math.round(Number(quantity) || 1));
   const amt = Math.max(0, Math.round(Number(amount) || 0));
   const label = String(itemName || '').trim() || validCat;
+  const receiptVal = receiptDataUrl === undefined ? null : String(receiptDataUrl || '');
 
   try {
     const result = await pool.query(
@@ -1432,10 +1437,11 @@ app.put('/api/beverage-sales/:id', async (req, res) => {
         category = $2,
         item_name = $3,
         quantity = $4,
-        amount = $5
+        amount = $5,
+        receipt_data_url = COALESCE($6, receipt_data_url)
       WHERE id = $1
       RETURNING *`,
-      [id, validCat, label, qty, amt]
+      [id, validCat, label, qty, amt, receiptVal]
     );
     if (!result.rowCount) {
       res.status(404).json({ error: 'Sale record not found.' });
@@ -1614,9 +1620,10 @@ app.post('/api/expenses', async (req, res) => {
 // Update expense (supports decimals/cents)
 app.put('/api/expenses/:id', async (req, res) => {
   const id = Number(req.params.id);
-  const { description, amount } = req.body;
+  const { description, amount, receiptDataUrl } = req.body;
   const desc = String(description || '').trim();
   const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
+  const receiptVal = receiptDataUrl === undefined ? null : String(receiptDataUrl || '');
 
   if (!desc) {
     res.status(400).json({ error: 'Expense description is required.' });
@@ -1627,10 +1634,11 @@ app.put('/api/expenses/:id', async (req, res) => {
     const result = await pool.query(
       `UPDATE expenses SET
         description = $2,
-        amount = $3
+        amount = $3,
+        receipt_data_url = COALESCE($4, receipt_data_url)
       WHERE id = $1
       RETURNING *`,
-      [id, desc.slice(0, 200), amt]
+      [id, desc.slice(0, 200), amt, receiptVal]
     );
     if (!result.rowCount) {
       res.status(404).json({ error: 'Expense not found.' });
@@ -2318,11 +2326,11 @@ app.get('/api/sharwan', async (req, res) => {
     const sharwanExpense = row ? Number(row.sharwan_expense ?? 0) : 0;
     const expenseNote = row ? String(row.expense_note || '') : '';
 
-    // Calculations Formula (per Image 5):
-    // Grand Total = ReceivedYesterday + ReceivedToday + YesterdayAmountWithSharwan - AmountWithStaff - DrinksWaterCash - SharwanExpense
+    // Calculations Formula (Important Note — no double counting):
+    // Grand Total = Received by Sharwan Today + Yesterday Amount with Sharwan - Amount with Staff - Drinks & Water Sold Today by Cash - Sharwan Expense
     const grandTotal =
       Math.round(
-        (receivedYesterday + receivedToday + yesterdayAmount - amountWithStaff - drinksWaterCash - sharwanExpense) * 100
+        (receivedToday + yesterdayAmount - amountWithStaff - drinksWaterCash - sharwanExpense) * 100
       ) / 100;
 
     const reqRow = reqRes.rows[0] || null;
@@ -2444,13 +2452,24 @@ app.post('/api/sharwan/request/:id/approve', async (req, res) => {
     );
 
     const nextReceived = Math.round((prevReceived + amt) * 100) / 100;
+    const prevYestAmt = prevSharwan.rowCount ? Number(prevSharwan.rows[0].yesterday_amount || 0) : 0;
+    const prevStaffAmt = prevSharwan.rowCount ? Number(prevSharwan.rows[0].amount_with_staff || 0) : 0;
+    const prevExpAmt = prevSharwan.rowCount ? Number(prevSharwan.rows[0].sharwan_expense || 0) : 0;
+    const bevYestRes = await client.query(
+      `SELECT COALESCE(SUM(amount), 0)::numeric AS total FROM beverage_sales WHERE sale_date = $1 AND category IN ('Water', 'Drinks') AND payment_method = 'Cash'`,
+      [rDate]
+    );
+    const drinksCash = Number(bevYestRes.rows[0]?.total || 0);
+    const nextGrandTotal = Math.round((nextReceived + prevYestAmt - prevStaffAmt - drinksCash - prevExpAmt) * 100) / 100;
+
     await client.query(
-      `INSERT INTO sharwan_records (record_date, received_today, updated_at)
-       VALUES ($1, $2, NOW())
+      `INSERT INTO sharwan_records (record_date, received_today, grand_total, updated_at)
+       VALUES ($1, $2, $3, NOW())
        ON CONFLICT (record_date) DO UPDATE SET
          received_today = $2,
+         grand_total = $3,
          updated_at = NOW()`,
-      [rDate, nextReceived]
+      [rDate, nextReceived, nextGrandTotal]
     );
 
     await logAudit({
@@ -2515,7 +2534,7 @@ app.put('/api/sharwan', async (req, res) => {
     const eAmt = Math.max(0, round2(sharwanExpense));
     const note = String(expenseNote || '').trim().slice(0, 200);
 
-    const grandTotal = round2(recYest + recToday + yAmt - sAmt - drinksWaterCash - eAmt);
+    const grandTotal = round2(recToday + yAmt - sAmt - drinksWaterCash - eAmt);
 
     await pool.query(
       `INSERT INTO sharwan_records (

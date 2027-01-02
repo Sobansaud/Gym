@@ -85,12 +85,12 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
   const parsedStaff = Number(amountWithStaff) || 0;
   const parsedExpense = Math.max(0, Number(sharwanExpense) || 0);
 
-  // Exact formula from Image 5:
-  // Grand Total = ReceivedYesterday + ReceivedToday + YesterdayAmountWithSharwan - AmountWithStaff - DrinksWaterCash - SharwanExpense
-  // (Drinks & Water Scan is DISPLAY ONLY)
+  // Important Note (No double counting):
+  // Grand Total = Received by Sharwan Today + Yesterday Amount with Sharwan - Amount with Staff - Drinks & Water Sold Today by Cash - Sharwan Expense
+  // (Received by Sharwan Yesterday is already inside Yesterday Amount with Sharwan; Drinks & Water Scan is DISPLAY ONLY)
   const grandTotal =
     Math.round(
-      (parsedRecYest + parsedRecToday + parsedYesterdaySharwan - parsedStaff - drinksWaterCash - parsedExpense) * 100
+      (parsedRecToday + parsedYesterdaySharwan - parsedStaff - drinksWaterCash - parsedExpense) * 100
     ) / 100;
 
   const handleSave = async (e?: React.FormEvent) => {
@@ -343,6 +343,9 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                     <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
                       Amount with Staff
                     </p>
+                    <p className="text-[11px] text-zinc-400 -mt-2">
+                      Amount transferred to Staff
+                    </p>
                     <p className="text-3xl font-bold font-mono text-white">
                       {parsedStaff.toFixed(2)} RM
                     </p>
@@ -430,15 +433,15 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="gym-card rounded-xl p-4 space-y-2 border border-emerald-400/20">
                       <label htmlFor="sh-rec-yest" className="block text-xs font-semibold text-emerald-300">
-                        Received by Sharwan Yesterday (Add)
+                        Received by Sharwan Yesterday (Included in Yesterday Balance)
                       </label>
                       <input
                         id="sh-rec-yest"
                         type="number"
                         step="0.01"
+                        readOnly
                         value={receivedYesterday}
-                        onChange={(e) => setReceivedYesterday(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18]/70 border border-blue-400/15 rounded-xl text-zinc-300 cursor-not-allowed"
                       />
                     </div>
 
@@ -458,21 +461,24 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
 
                     <div className="gym-card rounded-xl p-4 space-y-2 border border-blue-400/20">
                       <label htmlFor="sh-yesterday" className="block text-xs font-semibold text-sky-300">
-                        Yesterday Amount with Sharwan (Previous Balance Adjust)
+                        Yesterday Amount with Sharwan (Read-only · Previous Balance Adjust)
                       </label>
                       <input
                         id="sh-yesterday"
                         type="number"
                         step="0.01"
+                        readOnly
                         value={yesterdayAmount}
-                        onChange={(e) => setYesterdayAmount(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18]/70 border border-blue-400/15 rounded-xl text-sky-200 cursor-not-allowed"
                       />
                     </div>
 
                     <div className="gym-card rounded-xl p-4 space-y-2 border border-red-500/25 bg-red-500/[0.03]">
                       <label htmlFor="sh-staff" className="block text-xs font-semibold text-red-300">
-                        Amount with Staff — Transferred to Staff (Minus)
+                        Amount with Staff (Minus)
+                        <span className="block text-[11px] font-normal text-zinc-400">
+                          Amount transferred to Staff
+                        </span>
                       </label>
                       <input
                         id="sh-staff"
@@ -549,7 +555,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                         {grandTotal.toFixed(2)} RM
                       </p>
                       <p className="text-[11px] text-zinc-400 mt-1 font-mono break-all">
-                        ({parsedRecYest.toFixed(2)} + {parsedRecToday.toFixed(2)} + {parsedYesterdaySharwan.toFixed(2)}) − {parsedStaff.toFixed(2)} − {drinksWaterCash.toFixed(2)} − {parsedExpense.toFixed(2)}
+                        ({parsedRecToday.toFixed(2)} + {parsedYesterdaySharwan.toFixed(2)}) − {parsedStaff.toFixed(2)} − {drinksWaterCash.toFixed(2)} − {parsedExpense.toFixed(2)}
                       </p>
                     </div>
 

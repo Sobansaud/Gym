@@ -11,14 +11,16 @@ import {
 import {
   computeEffectiveStatus,
   formatDisplayDate,
+  getMemberDisplayName,
   getTodayStr,
 } from '../lib/dateUtils';
 import {
   clearMemberAttendance,
   markMemberAttendance,
+  subscribePendingPayments,
   subscribeTodayAttendance,
 } from '../services/gymService';
-import { AttendanceRecord, AttendanceStatus, Member } from '../types/gym';
+import { AttendanceRecord, AttendanceStatus, Member, PendingPayment } from '../types/gym';
 import { StatusLabel } from '../components/StatusLabel';
 
 interface AttendanceHubPageProps {
@@ -40,6 +42,26 @@ export function AttendanceHubPage({
   const [dayRecords, setDayRecords] = useState<AttendanceRecord[]>([]);
   const [optimisticMap, setOptimisticMap] = useState<Record<string, AttendanceStatus | null>>({});
   const [loading, setLoading] = useState<boolean>(true);
+  const [pendingPayments, setPendingPayments] = useState<PendingPayment[]>([]);
+
+  useEffect(() => {
+    const unsub = subscribePendingPayments(
+      (items) => setPendingPayments(items),
+      () => {}
+    );
+    return () => unsub();
+  }, []);
+
+  const pendingByMember = useMemo(() => {
+    const map = new Map<string, number>();
+    pendingPayments.forEach((p) => {
+      const amt = Number(p.pendingAmount) || 0;
+      if (amt > 0) {
+        map.set(p.memberId, (map.get(p.memberId) || 0) + amt);
+      }
+    });
+    return map;
+  }, [pendingPayments]);
 
   useEffect(() => {
     if (!selectedDate) return;
@@ -217,12 +239,20 @@ export function AttendanceHubPage({
             {summary.absent}
           </p>
         </button>
-        <div className="bg-[#12141A] border border-blue-400/15 rounded-xl p-4 flex sm:block items-center justify-between">
+        <button
+          type="button"
+          onClick={() => setFilterMode('all')}
+          className={`bg-[#12141A] border rounded-xl p-4 flex sm:block items-center justify-between text-left cursor-pointer transition-all ${
+            filterMode === 'all'
+              ? 'border-cyan-400/50 ring-1 ring-cyan-400/30'
+              : 'border-blue-400/15 hover:border-blue-400/35'
+          }`}
+        >
           <p className="text-xs text-slate-400">Total Members</p>
           <p className="text-2xl font-bold text-slate-200 font-mono tabular-nums sm:mt-1">
             {summary.total}
           </p>
-        </div>
+        </button>
       </div>
 
       {/* Filters */}
@@ -286,10 +316,40 @@ export function AttendanceHubPage({
                           onClick={() => onOpenMemberProfile(member.memberId)}
                           className="text-sm font-semibold text-white hover:text-cyan-400 text-left cursor-pointer transition-colors"
                         >
-                          {member.fullName}
+                          {getMemberDisplayName(member.fullName, member.startDate)}
                         </button>
                         <span className="text-xs font-mono text-cyan-300">{member.memberId}</span>
                         <StatusLabel status={effStatus} />
+                        {(() => {
+                          let pct = 25;
+                          if (member.doorAccess && member.doorAccess !== 'Not Yet') pct += 25;
+                          if (member.hasIdCard) pct += 25;
+                          if (member.profilePicture) pct += 25;
+                          const pendingAmt = pendingByMember.get(member.memberId) || 0;
+                          return (
+                            <>
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border ${
+                                  pct === 100
+                                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                                    : 'bg-amber-500/15 text-amber-300 border-amber-400/30'
+                                }`}
+                              >
+                                Profile {pct}% Complete
+                              </span>
+                              {pct < 100 && (
+                                <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border bg-rose-500/15 text-rose-300 border-rose-400/30">
+                                  Incomplete Profile
+                                </span>
+                              )}
+                              {pendingAmt > 0 && (
+                                <span className="inline-flex items-center px-2 py-0.5 text-[10px] font-semibold rounded-full border bg-amber-500/20 text-amber-200 border-amber-400/40 font-mono">
+                                  Pending: {pendingAmt} RM
+                                </span>
+                              )}
+                            </>
+                          );
+                        })()}
                       </div>
                       <p className="text-xs text-slate-400 font-mono mt-0.5">{member.phone}</p>
                     </div>

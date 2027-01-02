@@ -61,7 +61,7 @@ export type GrandTotalTab =
   | 'expenses'
   | 'grand-total-summary';
 
-export type MembersDirectoryTab = 'total-members' | 'inactive-members' | 'expired-members' | 'new-members';
+export type MembersDirectoryTab = 'active-members' | 'total-all-members' | 'inactive-members' | 'expired-members' | 'new-members';
 export type AttendanceSectionTab = 'members-attendance' | 'walk-in-customers';
 
 export const FIELD_LIMITS = {

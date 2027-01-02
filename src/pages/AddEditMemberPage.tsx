@@ -207,6 +207,11 @@ export function AddEditMemberPage({
       return;
     }
 
+    if (mode === 'add' && paymentMethod !== 'None' && !note.trim() && !receiptDataUrl) {
+      setFormError('Please upload a payment receipt for Cash/Scan, or add a pending note.');
+      return;
+    }
+
     setSaving(true);
     try {
       if (mode === 'add') {

@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Phone,
   Search,
+  User,
   Wallet,
   X,
 } from 'lucide-react';
@@ -18,6 +19,7 @@ import {
   formatPKR,
   formatWhatsAppPhone,
   getDaysUntil,
+  getMemberDisplayName,
   getTodayStr,
   isWhatsAppOnCooldown,
 } from '../lib/dateUtils';
@@ -312,11 +314,22 @@ export function PaymentDatePage({
                 >
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2.5">
+                      {member.profilePicture ? (
+                        <img
+                          src={member.profilePicture}
+                          alt={getMemberDisplayName(member.fullName, member.startDate, todayStr)}
+                          className="w-8 h-8 rounded-full object-cover border border-blue-400/25 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-[#0F172A] border border-blue-400/15 flex items-center justify-center shrink-0">
+                          <User className="w-4 h-4 text-slate-500" />
+                        </div>
+                      )}
                       <span className="text-xs font-mono text-zinc-300 bg-white/5 px-2 py-0.5 rounded">
                         {member.memberId}
                       </span>
                       <span className="text-sm font-bold text-white">
-                        {member.fullName}
+                        {getMemberDisplayName(member.fullName, member.startDate, todayStr)}
                       </span>
                       <span className="px-2 py-0.5 text-[11px] font-medium rounded bg-white/10 text-zinc-200">
                         {badge}
@@ -343,7 +356,7 @@ export function PaymentDatePage({
                     </div>
                     {activeTab === 'already-paid' && latestPay && (
                       <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
-                        <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-mono font-semibold">
+                        <span className="px-2 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 font-mono font-bold">
                           Paid: {formatPKR(latestPay.amount)}
                         </span>
                         <span
