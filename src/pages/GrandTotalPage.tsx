@@ -239,7 +239,7 @@ export function GrandTotalPage({
     const grandTotal = totalCashAll + totalScanAll;
     const combinedCashWithYesterday = totalCashAll + yesterdayStaffSum;
     const combinedGrandTotalWithYesterday = combinedCashWithYesterday + totalScanAll;
-    const cashAfterDeductions = totalCashAll - staffPaidSum - expensesSum;
+    const cashAfterDeductions = combinedCashWithYesterday - staffPaidSum - expensesSum;
     const afterPaidToStaff = cashAfterDeductions + totalScanAll;
 
     return {
@@ -1639,7 +1639,7 @@ export function GrandTotalPage({
                       {formatPKR(totals.afterPaidToStaff)}
                     </p>
                     <p className="text-xs text-zinc-500 mt-0.5">
-                      Cash ({formatPKR(totals.totalCashAll)} − {formatPKR(totals.staffPaidSum)} Staff − {formatPKR(totals.expensesSum)} Expenses) + Scan ({formatPKR(totals.totalScanAll)})
+                      Cash ({formatPKR(totals.combinedCashWithYesterday)} − {formatPKR(totals.staffPaidSum)} Staff − {formatPKR(totals.expensesSum)} Expenses) + Scan ({formatPKR(totals.totalScanAll)})
                     </p>
                   </div>
                   <div className="text-xs font-mono text-zinc-300 space-y-1">

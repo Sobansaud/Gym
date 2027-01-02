@@ -1318,7 +1318,7 @@ app.get('/api/stock', async (req, res) => {
   const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
   const monthKey = dateStr.slice(0, 7);
   try {
-    const [itemsRes, daySoldRes, monthSoldRes] = await Promise.all([
+    const [itemsRes, daySoldRes, monthSoldRes, afterDateSoldRes] = await Promise.all([
       pool.query('SELECT * FROM stock_items ORDER BY category ASC, id ASC'),
       pool.query(
         `SELECT LOWER(item_name) AS key_name, SUM(quantity)::int AS qty
@@ -1334,19 +1334,30 @@ app.get('/api/stock', async (req, res) => {
          GROUP BY LOWER(item_name)`,
         [monthKey]
       ),
+      pool.query(
+        `SELECT LOWER(item_name) AS key_name, SUM(quantity)::int AS qty
+         FROM beverage_sales
+         WHERE sale_date > $1
+         GROUP BY LOWER(item_name)`,
+        [dateStr]
+      ),
     ]);
     const dayMap = new Map<string, number>();
     daySoldRes.rows.forEach((r) => dayMap.set(String(r.key_name), Number(r.qty)));
     const monthMap = new Map<string, number>();
     monthSoldRes.rows.forEach((r) => monthMap.set(String(r.key_name), Number(r.qty)));
+    const afterMap = new Map<string, number>();
+    afterDateSoldRes.rows.forEach((r) => afterMap.set(String(r.key_name), Number(r.qty)));
 
     const items = itemsRes.rows.map((r) => {
       const mapped = mapStockRow(r);
       const key = mapped.itemName.toLowerCase();
+      const remainingOnDate = mapped.currentStock + (afterMap.get(key) || 0);
       return {
         ...mapped,
         soldOnDate: dayMap.get(key) || 0,
         soldInMonth: monthMap.get(key) || 0,
+        remainingOnDate,
         monthEndStock: mapped.currentStock,
       };
     });
@@ -1421,7 +1432,7 @@ app.delete('/api/stock/:id', async (req, res) => {
   }
 });
 
-// Update beverage / protein sale
+// Update beverage / protein sale (and keep stock_items in sync)
 app.put('/api/beverage-sales/:id', async (req, res) => {
   const id = Number(req.params.id);
   const { category, itemName = '', quantity = 1, amount, receiptDataUrl } = req.body;
@@ -1431,8 +1442,31 @@ app.put('/api/beverage-sales/:id', async (req, res) => {
   const label = String(itemName || '').trim() || validCat;
   const receiptVal = receiptDataUrl === undefined ? null : String(receiptDataUrl || '');
 
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const prev = await client.query('SELECT item_name, quantity FROM beverage_sales WHERE id = $1', [id]);
+    if (!prev.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Sale record not found.' });
+      return;
+    }
+    const oldName = String(prev.rows[0].item_name || '');
+    const oldQty = Number(prev.rows[0].quantity) || 0;
+
+    // Restore old quantity, then deduct new quantity
+    await client.query(
+      `UPDATE stock_items SET current_stock = current_stock + $2
+       WHERE LOWER(item_name) = LOWER($1)`,
+      [oldName, oldQty]
+    );
+    await client.query(
+      `UPDATE stock_items SET current_stock = GREATEST(0, current_stock - $2)
+       WHERE LOWER(item_name) = LOWER($1)`,
+      [label, qty]
+    );
+
+    const result = await client.query(
       `UPDATE beverage_sales SET
         category = $2,
         item_name = $3,
@@ -1443,28 +1477,44 @@ app.put('/api/beverage-sales/:id', async (req, res) => {
       RETURNING *`,
       [id, validCat, label, qty, amt, receiptVal]
     );
-    if (!result.rowCount) {
-      res.status(404).json({ error: 'Sale record not found.' });
-      return;
-    }
+    await client.query('COMMIT');
     res.json(mapBeverageRow(result.rows[0]));
   } catch (err) {
+    await client.query('ROLLBACK');
     res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
   }
 });
 
-// Delete beverage / protein sale
+// Delete beverage / protein sale (and restore stock_items)
 app.delete('/api/beverage-sales/:id', async (req, res) => {
   const id = Number(req.params.id);
+  const client = await pool.connect();
   try {
-    const result = await pool.query('DELETE FROM beverage_sales WHERE id = $1', [id]);
+    await client.query('BEGIN');
+    const result = await client.query(
+      'DELETE FROM beverage_sales WHERE id = $1 RETURNING item_name, quantity',
+      [id]
+    );
     if (!result.rowCount) {
+      await client.query('ROLLBACK');
       res.status(404).json({ error: 'Sale record not found.' });
       return;
     }
+    const { item_name, quantity } = result.rows[0];
+    await client.query(
+      `UPDATE stock_items SET current_stock = current_stock + $2
+       WHERE LOWER(item_name) = LOWER($1)`,
+      [String(item_name || ''), Number(quantity) || 0]
+    );
+    await client.query('COMMIT');
     res.json({ deleted: true });
   } catch (err) {
+    await client.query('ROLLBACK');
     res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
   }
 });
 

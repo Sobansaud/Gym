@@ -322,42 +322,55 @@ export function StockPage({
           </table>
         </div>
       ) : activeTab === 'today-sold' || activeTab === 'day-wise-sold' ? (
-        <div className="gym-card rounded-xl overflow-x-auto">
-          <div className="px-4 py-3 border-b border-blue-400/15 flex items-center justify-between text-xs">
-            <span className="font-semibold text-white">
-              Sold Stock — {formatDisplayDate(effectiveDate)}
-            </span>
-            <span className="font-mono text-amber-300">
-              Total Sold: {summary.totalSoldDay} Units
-            </span>
-          </div>
-          {soldTodayItems.length === 0 ? (
-            <p className="p-8 text-center text-xs text-zinc-400">
-              No stock sold on {formatDisplayDate(effectiveDate)}.
-            </p>
-          ) : (
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-blue-400/15 text-zinc-400">
-                <tr>
-                  <th className="px-4 py-3">Item</th>
-                  <th className="px-4 py-3">Category</th>
-                  <th className="px-4 py-3">Qty Sold</th>
-                  <th className="px-4 py-3">Remaining Stock</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/8">
-                {soldTodayItems.map((item) => (
-                  <tr key={item.id} className="hover:bg-white/[0.02]">
-                    <td className="px-4 py-3 font-semibold text-white">{item.itemName}</td>
-                    <td className="px-4 py-3 text-zinc-400 font-mono">{item.category}</td>
-                    <td className="px-4 py-3 font-mono font-bold text-amber-300">{item.soldOnDate ?? 0}</td>
-                    <td className="px-4 py-3 font-mono text-white">{item.currentStock}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
+        (() => {
+          const rows = activeTab === 'day-wise-sold' ? items : soldTodayItems;
+          return (
+            <div className="gym-card rounded-xl overflow-x-auto">
+              <div className="px-4 py-3 border-b border-blue-400/15 flex items-center justify-between text-xs">
+                <span className="font-semibold text-white">
+                  {activeTab === 'day-wise-sold'
+                    ? `Day-Wise Sold & Remaining Stock — ${formatDisplayDate(effectiveDate)}`
+                    : `Sold Stock — ${formatDisplayDate(effectiveDate)}`}
+                </span>
+                <span className="font-mono text-amber-300">
+                  Total Sold: {summary.totalSoldDay} Units
+                </span>
+              </div>
+              {rows.length === 0 ? (
+                <p className="p-8 text-center text-xs text-zinc-400">
+                  No stock sold on {formatDisplayDate(effectiveDate)}.
+                </p>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-blue-400/15 text-zinc-400">
+                    <tr>
+                      <th className="px-4 py-3">Item</th>
+                      <th className="px-4 py-3">Category</th>
+                      <th className="px-4 py-3">Qty Sold</th>
+                      <th className="px-4 py-3">
+                        {activeTab === 'day-wise-sold' ? 'Remaining Stock (On Date)' : 'Remaining Stock'}
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/8">
+                    {rows.map((item) => (
+                      <tr key={item.id} className="hover:bg-white/[0.02]">
+                        <td className="px-4 py-3 font-semibold text-white">{item.itemName}</td>
+                        <td className="px-4 py-3 text-zinc-400 font-mono">{item.category}</td>
+                        <td className="px-4 py-3 font-mono font-bold text-amber-300">{item.soldOnDate ?? 0}</td>
+                        <td className="px-4 py-3 font-mono text-white">
+                          {activeTab === 'day-wise-sold'
+                            ? (item.remainingOnDate ?? item.currentStock)
+                            : item.currentStock}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          );
+        })()
       ) : activeTab === 'month-start' ? (
         <div className="gym-card rounded-xl overflow-x-auto">
           <div className="px-4 py-3 border-b border-blue-400/15 flex items-center justify-between text-xs">

@@ -211,6 +211,7 @@ export interface StockItem {
   isCustom: boolean;
   soldOnDate?: number;
   soldInMonth?: number;
+  remainingOnDate?: number;
   monthEndStock?: number;
   createdAt: string;
 }

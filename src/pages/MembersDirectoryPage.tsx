@@ -145,11 +145,22 @@ export function MembersDirectoryPage({
       });
   }, [members, search, todayStr]);
 
-  // Tab: Total Members (All statuses: Active, Inactive, Expired — New/Rejoin at top, then 1st to 30th/31st)
+  // Tab: Total Members (Active, Inactive, and ONLY latest/current month Expired — New/Rejoin at top, then 1st to 30th/31st)
+  const totalCurrentMonthCount = useMemo(() => {
+    const currentMonthKey = todayStr.slice(0, 7);
+    return members.filter((m) => {
+      const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+      return eff !== 'Expired' || m.renewalDate.startsWith(currentMonthKey);
+    }).length;
+  }, [members, todayStr]);
+
   const filteredAllMembers = useMemo(() => {
     const q = allMembersSearch.trim().toLowerCase();
+    const currentMonthKey = todayStr.slice(0, 7);
     return members
       .filter((m) => {
+        const eff = computeEffectiveStatus(m.renewalDate, m.status, todayStr);
+        if (eff === 'Expired' && !m.renewalDate.startsWith(currentMonthKey)) return false;
         if (!q) return true;
         return (
           m.fullName.toLowerCase().includes(q) ||
@@ -285,18 +296,34 @@ export function MembersDirectoryPage({
         </div>
       </div>
 
-      {/* Tabs: Active Members -> Total Members -> Inactive Members -> Expired Members -> New Member */}
-      <div className="flex flex-wrap gap-2 border-b border-blue-400/15 pb-3">
+      {/* Mobile order: Row 1 = Total | Row 2 = Active & Inactive | Row 3 = New & Expired */}
+      <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 border-b border-blue-400/15 pb-3">
+        <button
+          type="button"
+          onClick={() => onTabChange('total-all-members')}
+          className={`col-span-2 sm:col-span-1 inline-flex items-center justify-center sm:justify-start gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+            activeTab === 'total-all-members'
+              ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
+          }`}
+        >
+          <Users className="w-4 h-4 shrink-0" />
+          <span>Total Members</span>
+          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
+            {totalCurrentMonthCount}
+          </span>
+        </button>
+
         <button
           type="button"
           onClick={() => onTabChange('active-members')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'active-members'
               ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
               : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
-          <Users className="w-4 h-4" />
+          <Users className="w-4 h-4 shrink-0" />
           <span>Active Members</span>
           <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
             {summary.totalActive}
@@ -305,30 +332,14 @@ export function MembersDirectoryPage({
 
         <button
           type="button"
-          onClick={() => onTabChange('total-all-members')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'total-all-members'
-              ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
-              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
-          }`}
-        >
-          <Users className="w-4 h-4" />
-          <span>Total Members</span>
-          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
-            {members.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => onTabChange('inactive-members')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'inactive-members'
               ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
               : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
-          <PauseCircle className="w-4 h-4" />
+          <PauseCircle className="w-4 h-4 shrink-0" />
           <span>Inactive Members</span>
           <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
             {summary.inactive}
@@ -337,33 +348,33 @@ export function MembersDirectoryPage({
 
         <button
           type="button"
-          onClick={() => onTabChange('expired-members')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
-            activeTab === 'expired-members'
-              ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
-              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
-          }`}
-        >
-          <AlertTriangle className="w-4 h-4" />
-          <span>Expired Members</span>
-          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
-            {summary.expired}
-          </span>
-        </button>
-
-        <button
-          type="button"
           onClick={() => onTabChange('new-members')}
-          className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+          className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
             activeTab === 'new-members'
               ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
               : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
           }`}
         >
-          <Sparkles className="w-4 h-4" />
+          <Sparkles className="w-4 h-4 shrink-0" />
           <span>New Member</span>
           <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
             {totalNewCount}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onTabChange('expired-members')}
+          className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
+            activeTab === 'expired-members'
+              ? 'bg-gradient-to-r from-blue-600 to-sky-500 text-white shadow-md shadow-blue-600/25'
+              : 'bg-[#0B1224] text-zinc-300 hover:text-white border border-blue-400/15'
+          }`}
+        >
+          <AlertTriangle className="w-4 h-4 shrink-0" />
+          <span>Expired Members</span>
+          <span className="px-1.5 py-0.5 text-xs font-mono rounded bg-black/15">
+            {summary.expired}
           </span>
         </button>
       </div>
