@@ -35,6 +35,7 @@ import {
   fetchStaffPaymentsByDate,
   GrandTotalPayload,
   restoreMonthlyBackup,
+  submitSharwanRequest,
   updateExpense,
   updateStaffPayment,
 } from '../services/gymService';
@@ -304,11 +305,11 @@ export function GrandTotalPage({
       };
     }
     if (activeTab === 'paid-to-staff') {
-      return { label: `${dayTag} Paid to Staff`, amount: totals.staffPaidSum };
+      return { label: `${dayTag} Amount with Staff`, amount: totals.staffPaidSum };
     }
     if (activeTab === 'yesterday-staff-pay') {
       return {
-        label: `Yesterday Paid to Staff (${formatDisplayDate(yesterdayStr)})`,
+        label: `Yesterday Amount with Staff (${formatDisplayDate(yesterdayStr)})`,
         amount: totals.yesterdayStaffSum,
       };
     }
@@ -328,7 +329,7 @@ export function GrandTotalPage({
     e.preventDefault();
     const name = staffName.trim();
     const phone = staffPhone.trim();
-    const amt = Math.max(0, Math.round(Number(staffAmount) || 0));
+    const amt = Math.max(0, Math.round((Number(staffAmount) || 0) * 100) / 100);
     if (!name || !phone || amt <= 0) {
       onNotify('error', 'Missing Fields', 'Please enter staff name, phone number, and amount.');
       return;
@@ -435,7 +436,7 @@ export function GrandTotalPage({
   }[] = [
     {
       id: 'yesterday-staff-pay',
-      label: 'Yesterday Paid to Staff',
+      label: 'Yesterday Amount with Staff',
       icon: Clock,
     },
     {
@@ -470,7 +471,7 @@ export function GrandTotalPage({
     },
     {
       id: 'paid-to-staff',
-      label: 'G: Paid to Staff',
+      label: 'G: Amount with Staff',
       icon: UserMinus,
     },
     {
@@ -1052,7 +1053,7 @@ export function GrandTotalPage({
                     e.preventDefault();
                     const name = staffName.trim();
                     const phone = staffPhone.trim();
-                    const amt = Math.max(0, Math.round(Number(staffAmount) || 0));
+                    const amt = Math.max(0, Math.round((Number(staffAmount) || 0) * 100) / 100);
                     if (!name || !phone || amt <= 0) {
                       onNotify('error', 'Missing Fields', 'Enter staff name, phone, and amount.');
                       return;
@@ -1137,11 +1138,12 @@ export function GrandTotalPage({
                       <label className="block text-xs text-zinc-300 mb-1">Amount (RM) *</label>
                       <input
                         type="number"
-                        min={1}
+                        step="0.01"
+                        min="0.01"
                         required
                         value={staffAmount}
                         onChange={(e) => setStaffAmount(e.target.value)}
-                        placeholder="Amount"
+                        placeholder="e.g. 20.50"
                         className="w-full px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white"
                       />
                     </div>
@@ -1339,7 +1341,7 @@ export function GrandTotalPage({
                 >
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-orange-300 flex items-center gap-1.5">
-                      <span>Yesterday Paid to Staff</span>
+                      <span>Yesterday Amount with Staff</span>
                       {role === 'admin' && <Pencil className="w-3 h-3 text-orange-300/80" />}
                     </p>
                     <p className="text-xl font-bold font-mono text-orange-300">
@@ -1549,11 +1551,11 @@ export function GrandTotalPage({
                   }
                 >
                   <div className="space-y-1">
-                    <p className="text-xs font-semibold text-red-300">Paid to Staff</p>
+                    <p className="text-xs font-semibold text-red-300">Amount with Staff</p>
                     <p className="text-xl font-bold font-mono text-red-400">
                       {formatPKR(totals.staffPaidSum)}
                     </p>
-                    <p className="text-[11px] text-zinc-400">{totals.staffPayments.length} payouts · Tap to view</p>
+                    <p className="text-[11px] text-zinc-400">{totals.staffPayments.length} entries · Tap to view</p>
                   </div>
                   <div className="w-9 h-9 rounded-xl bg-red-500/15 border border-red-500/30 text-red-300 flex items-center justify-center shrink-0">
                     <UserMinus className="w-4 h-4" />
@@ -1595,12 +1597,36 @@ export function GrandTotalPage({
                       {formatPKR(totals.combinedGrandTotalWithYesterday)}
                     </p>
                     <p className="text-[11px] text-zinc-500 mt-0.5">
-                      Includes Yesterday Paid to Staff (+{formatPKR(totals.yesterdayStaffSum)}) in Cash
+                      Includes Yesterday Amount with Staff (+{formatPKR(totals.yesterdayStaffSum)}) in Cash
                     </p>
                   </div>
-                  <div className="text-xs font-mono text-zinc-300 space-y-1">
-                    <div>Cash: {formatPKR(totals.combinedCashWithYesterday)}</div>
-                    <div>Scan: {formatPKR(totals.totalScanAll)}</div>
+                  <div className="flex flex-col sm:items-end gap-2">
+                    <div className="text-xs font-mono text-zinc-300 space-y-1">
+                      <div>Cash: {formatPKR(totals.combinedCashWithYesterday)}</div>
+                      <div>Scan: {formatPKR(totals.totalScanAll)}</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await submitSharwanRequest({
+                            date: effectiveFrom,
+                            amount: totals.combinedCashWithYesterday,
+                            requestedBy: role,
+                          });
+                          onNotify(
+                            'success',
+                            'Request Sent to Sharwan',
+                            `Sent ${formatPKR(totals.combinedCashWithYesterday)} to Sharwan Portal for approval before midnight.`
+                          );
+                        } catch (err) {
+                          onNotify('error', 'Request Failed', err instanceof Error ? err.message : String(err));
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-lg cursor-pointer shadow-md shadow-blue-600/25"
+                    >
+                      <span>Send Cash Request to Sharwan</span>
+                    </button>
                   </div>
                 </div>
 

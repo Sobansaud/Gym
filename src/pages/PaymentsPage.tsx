@@ -436,7 +436,7 @@ export function PaymentsPage({
     if (activeTab === 'beverage-cash') return { label: `Total ${bevCategory} Cash`, amount: buckets.bevCashSelectedTotal, count: buckets.bevCash.filter((b) => b.category === bevCategory).length };
     if (activeTab === 'beverage-scan') return { label: `Total ${bevCategory} Scan`, amount: buckets.bevScanSelectedTotal, count: buckets.bevScan.filter((b) => b.category === bevCategory).length };
     if (activeTab === 'pending-payments') return { label: 'Total Pending Payment', amount: buckets.pendingTotal, count: pendingPayments.length };
-    if (activeTab === 'paid-to-staff') return { label: 'Total Paid to Staff', amount: buckets.staffTotal, count: staffPayments.length };
+    if (activeTab === 'paid-to-staff') return { label: 'Total Amount with Staff', amount: buckets.staffTotal, count: staffPayments.length };
     return { label: 'Total Expenses', amount: buckets.expensesTotal, count: expenses.length };
   }, [activeTab, buckets, bevCategory, pendingPayments.length, promotions.length, staffPayments.length, expenses.length]);
 
@@ -608,9 +608,13 @@ export function PaymentsPage({
 
   const handleSaveStaffPayment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (role === 'staff') {
+      onNotify('error', 'Restricted', 'Amount with Staff can only be updated by Sharwan or Admin.');
+      return;
+    }
     const name = staffName.trim();
     const phone = staffPhone.trim();
-    const amt = Math.max(0, Math.round(Number(staffAmount) || 0));
+    const amt = Math.max(0, Math.round((Number(staffAmount) || 0) * 100) / 100);
     if (!name || !phone || amt <= 0) return;
     setSavingStaff(true);
     try {
@@ -692,7 +696,7 @@ export function PaymentsPage({
     { id: 'beverage-cash', label: 'Drinks/Protein Cash', icon: Droplets, count: buckets.bevCash.length },
     { id: 'beverage-scan', label: 'Drinks/Protein Scan', icon: CupSoda, count: buckets.bevScan.length },
     { id: 'pending-payments', label: 'Pending Payment', icon: Clock, count: pendingPayments.length },
-    { id: 'paid-to-staff', label: 'Paid to Staff', icon: UserMinus, count: staffPayments.length },
+    { id: 'paid-to-staff', label: 'Amount with Staff', icon: UserMinus, count: staffPayments.length },
     { id: 'expenses', label: 'Expenses', icon: Receipt, count: expenses.length },
   ];
 
@@ -1160,46 +1164,54 @@ export function PaymentsPage({
         </>
       )}
 
-      {/* PAID TO STAFF TAB */}
+      {/* AMOUNT WITH STAFF TAB */}
       {activeTab === 'paid-to-staff' && (
         <div className="space-y-4">
-          {/* Yesterday Paid to Staff Summary Box (First) */}
+          {/* Yesterday Amount with Staff Summary Box (First) */}
           <div className="gym-card rounded-2xl p-5 border border-orange-500/30 bg-orange-500/[0.04] flex items-center justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold text-orange-300">
-                Yesterday Paid to Staff ({formatDisplayDate(yesterdayStr)})
+                Yesterday Amount with Staff ({formatDisplayDate(yesterdayStr)})
               </p>
               <p className="text-xl font-bold font-mono text-orange-300">
                 {formatPKR(yesterdayStaff.reduce((s, p) => s + (p.amount || 0), 0))}
               </p>
-              <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} payouts recorded yesterday</p>
+              <p className="text-[11px] text-zinc-400">{yesterdayStaff.length} entries recorded yesterday</p>
             </div>
             <Clock className="w-6 h-6 text-orange-300 shrink-0" />
           </div>
 
-          <form onSubmit={handleSaveStaffPayment} className="gym-card rounded-xl p-5 space-y-3">
-            <h3 className="text-sm font-semibold text-white font-display">Add Paid to Staff</h3>
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              <div className="md:col-span-4"><input type="text" required value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Staff name" className="w-full px-3 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
-              <div className="md:col-span-3"><input type="tel" required value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} placeholder="011-1235678" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
-              <div className="md:col-span-3"><input type="number" min={1} required value={staffAmount} onChange={(e) => setStaffAmount(e.target.value)} placeholder="Amount (RM)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
-              <div className="md:col-span-2"><button type="submit" disabled={savingStaff} className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-sm font-semibold rounded-xl cursor-pointer">{editingStaff ? 'Update' : 'Add'}</button></div>
+          {role === 'admin' ? (
+            <form onSubmit={handleSaveStaffPayment} className="gym-card rounded-xl p-5 space-y-3">
+              <h3 className="text-sm font-semibold text-white font-display">Add Amount with Staff</h3>
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div className="md:col-span-4"><input type="text" required value={staffName} onChange={(e) => setStaffName(e.target.value)} placeholder="Staff name" className="w-full px-3 py-2.5 text-sm bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
+                <div className="md:col-span-3"><input type="tel" required value={staffPhone} onChange={(e) => setStaffPhone(e.target.value)} placeholder="011-1235678" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
+                <div className="md:col-span-3"><input type="number" step="0.01" min="0.01" required value={staffAmount} onChange={(e) => setStaffAmount(e.target.value)} placeholder="Amount (RM, e.g. 20.50)" className="w-full px-3 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/15 rounded-xl text-white" /></div>
+                <div className="md:col-span-2"><button type="submit" disabled={savingStaff} className="w-full py-2.5 bg-gradient-to-r from-blue-600 to-sky-500 text-white text-sm font-semibold rounded-xl cursor-pointer">{editingStaff ? 'Update' : 'Add'}</button></div>
+              </div>
+            </form>
+          ) : (
+            <div className="gym-card rounded-xl px-4 py-3 text-xs text-amber-300 border border-amber-400/30 bg-amber-500/10">
+              Read-only view: Amount with Staff can only be added or edited by Sharwan or Admin.
             </div>
-          </form>
+          )}
+
           <div className="gym-card rounded-xl divide-y divide-white/8">
-            {staffPayments.map((sp) => {
-              const editLocked = role === 'staff' && isOlderThan24Hours(sp.createdAt);
-              return (
-                <div key={sp.id} className="px-5 py-3.5 flex items-center justify-between">
-                  <div><span className="text-sm font-semibold text-white">{sp.staffName}</span> <span className="text-xs font-mono text-zinc-400 ml-2">{sp.phone}</span></div>
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-sm font-mono font-bold text-red-400">{formatPKR(sp.amount)}</span>
-                    <button type="button" disabled={editLocked} onClick={() => { setEditingStaff(sp); setStaffName(sp.staffName); setStaffPhone(sp.phone); setStaffAmount(String(sp.amount)); }} className="p-1.5 text-zinc-300 disabled:opacity-35 cursor-pointer"><Pencil className="w-4 h-4" /></button>
-                    {role === 'admin' && <button type="button" onClick={async () => { await deleteStaffPayment(sp.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>}
-                  </div>
+            {staffPayments.map((sp) => (
+              <div key={sp.id} className="px-5 py-3.5 flex items-center justify-between">
+                <div><span className="text-sm font-semibold text-white">{sp.staffName}</span> <span className="text-xs font-mono text-zinc-400 ml-2">{sp.phone}</span></div>
+                <div className="flex items-center gap-2.5">
+                  <span className="text-sm font-mono font-bold text-red-400">{formatPKR(sp.amount)}</span>
+                  {role === 'admin' && (
+                    <>
+                      <button type="button" onClick={() => { setEditingStaff(sp); setStaffName(sp.staffName); setStaffPhone(sp.phone); setStaffAmount(String(sp.amount)); }} className="p-1.5 text-zinc-300 cursor-pointer"><Pencil className="w-4 h-4" /></button>
+                      <button type="button" onClick={async () => { await deleteStaffPayment(sp.id); loadExtraData(); }} className="p-1.5 text-red-400 cursor-pointer"><Trash2 className="w-4 h-4" /></button>
+                    </>
+                  )}
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
         </div>
       )}

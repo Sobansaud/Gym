@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   Calculator,
   CalendarDays,
+  CheckCircle2,
+  Clock,
   Loader2,
   LogOut,
   Menu,
@@ -11,7 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { formatDisplayDate, formatPKR, getTodayStr } from '../lib/dateUtils';
-import { fetchSharwanData, saveSharwanData } from '../services/gymService';
+import {
+  approveSharwanRequest,
+  fetchSharwanData,
+  saveSharwanData,
+  SharwanPayload,
+} from '../services/gymService';
 import { StockTab } from '../types/gym';
 import { StockPage } from './StockPage';
 
@@ -24,18 +31,20 @@ interface SharwanPortalPageProps {
 
 export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageProps) {
   const todayStr = getTodayStr();
-  const [activeNav, setActiveNav] = useState<SharwanNav>('calculations');
+  const [activeNav, setActiveNav] = useState<SharwanNav>('amounts');
   const [stockTab, setStockTab] = useState<StockTab>('current-stock');
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
-  const [mobileOpen, setMobileOpen] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth < 1024
-  );
+  const [mobileOpen, setMobileOpen] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
+  const [approving, setApproving] = useState<boolean>(false);
 
+  const [payload, setPayload] = useState<SharwanPayload | null>(null);
   const [yesterdayAmount, setYesterdayAmount] = useState<string>('0');
-  const [todayAmount, setTodayAmount] = useState<string>('0');
+  const [receivedYesterday, setReceivedYesterday] = useState<string>('0');
+  const [receivedToday, setReceivedToday] = useState<string>('0');
+  const [yesterdayAmountWithStaff, setYesterdayAmountWithStaff] = useState<number>(0);
   const [amountWithStaff, setAmountWithStaff] = useState<string>('0');
   const [drinksWaterCash, setDrinksWaterCash] = useState<number>(0);
   const [drinksWaterScan, setDrinksWaterScan] = useState<number>(0);
@@ -47,8 +56,11 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
       setLoading(true);
       fetchSharwanData(date)
         .then((res) => {
+          setPayload(res);
           setYesterdayAmount(String(res.yesterdayAmount ?? 0));
-          setTodayAmount(String(res.todayAmount ?? 0));
+          setReceivedYesterday(String(res.receivedBySharwanYesterday ?? 0));
+          setReceivedToday(String(res.receivedBySharwanToday ?? 0));
+          setYesterdayAmountWithStaff(Number(res.yesterdayAmountWithStaff ?? 0));
           setAmountWithStaff(String(res.amountWithStaff ?? 0));
           setDrinksWaterCash(Number(res.drinksWaterCash ?? 0));
           setDrinksWaterScan(Number(res.drinksWaterScan ?? 0));
@@ -67,15 +79,19 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
     loadSharwan(selectedDate);
   }, [selectedDate, loadSharwan]);
 
-  const parsedYesterday = Number(yesterdayAmount) || 0;
-  const parsedToday = Number(todayAmount) || 0;
+  const parsedRecYest = Number(receivedYesterday) || 0;
+  const parsedRecToday = Number(receivedToday) || 0;
+  const parsedYesterdaySharwan = Number(yesterdayAmount) || 0;
   const parsedStaff = Number(amountWithStaff) || 0;
   const parsedExpense = Math.max(0, Number(sharwanExpense) || 0);
 
-  // Scan is display-only (NOT added or subtracted)
+  // Exact formula from Image 5:
+  // Grand Total = ReceivedYesterday + ReceivedToday + YesterdayAmountWithSharwan - AmountWithStaff - DrinksWaterCash - SharwanExpense
+  // (Drinks & Water Scan is DISPLAY ONLY)
   const grandTotal =
-    Math.round((parsedYesterday + parsedToday + parsedStaff - drinksWaterCash - parsedExpense) * 100) /
-    100;
+    Math.round(
+      (parsedRecYest + parsedRecToday + parsedYesterdaySharwan - parsedStaff - drinksWaterCash - parsedExpense) * 100
+    ) / 100;
 
   const handleSave = async (e?: React.FormEvent) => {
     e?.preventDefault();
@@ -83,12 +99,16 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
     try {
       const res = await saveSharwanData({
         date: selectedDate,
-        yesterdayAmount: parsedYesterday,
-        todayAmount: parsedToday,
+        yesterdayAmount: parsedYesterdaySharwan,
+        receivedBySharwanYesterday: parsedRecYest,
+        receivedBySharwanToday: parsedRecToday,
+        yesterdayAmountWithStaff,
         amountWithStaff: parsedStaff,
         sharwanExpense: parsedExpense,
         expenseNote: expenseNote.trim(),
+        actorRole: 'sharwan',
       });
+      setPayload(res);
       setDrinksWaterCash(res.drinksWaterCash);
       setDrinksWaterScan(res.drinksWaterScan);
       onNotify(
@@ -103,6 +123,23 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
     }
   };
 
+  const handleApproveRequest = async (id: number) => {
+    setApproving(true);
+    try {
+      const res = await approveSharwanRequest(id);
+      onNotify(
+        'success',
+        'Request Approved',
+        `${formatPKR(res.approvedAmount)} added to Received by Sharwan.`
+      );
+      loadSharwan(selectedDate);
+    } catch (err) {
+      onNotify('error', 'Approval Failed', err instanceof Error ? err.message : String(err));
+    } finally {
+      setApproving(false);
+    }
+  };
+
   const navItems: {
     id: SharwanNav;
     label: string;
@@ -112,6 +149,12 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
     { id: 'amounts', label: 'Amounts', icon: Wallet },
     { id: 'calculations', label: 'Calculations', icon: Calculator },
   ];
+
+  const handleSwitchNav = (next: SharwanNav) => {
+    setActiveNav(next);
+    if (next === 'stock') setStockTab('current-stock');
+    setMobileOpen(false);
+  };
 
   const sidebarContent = (
     <div className="flex flex-col h-full w-68 bg-gradient-to-b from-[#0A1124] to-[#060B18] border-r border-blue-400/15">
@@ -149,10 +192,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
             <button
               key={item.id}
               type="button"
-              onClick={() => {
-                setActiveNav(item.id);
-                setMobileOpen(false);
-              }}
+              onClick={() => handleSwitchNav(item.id)}
               className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer border ${
                 active
                   ? 'bg-gradient-to-r from-blue-600/30 to-sky-500/10 border-blue-400/40 text-white shadow-sm'
@@ -181,6 +221,8 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
       </nav>
     </div>
   );
+
+  const pendingReq = payload?.handoverRequest;
 
   return (
     <div className="min-h-screen bg-[#060B18] gym-backdrop text-slate-100 flex">
@@ -213,12 +255,12 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 bg-[#0B1224] border border-blue-400/15 rounded-xl px-3 py-1.5 shrink-0">
+          <div className="flex items-center gap-2 bg-[#0B1224] border border-blue-400/20 rounded-xl px-3 py-1.5 shrink-0">
             <CalendarDays className="w-4 h-4 text-sky-400" />
             <input
               type="date"
               value={selectedDate}
-              onChange={(e) => setSelectedDate(e.target.value)}
+              onChange={(e) => setSelectedDate(e.target.value || todayStr)}
               className="bg-transparent text-xs font-mono text-white focus:outline-none"
             />
           </div>
@@ -234,6 +276,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
             />
           )}
 
+          {/* AMOUNTS TAB — Strictly 3 Folders/Boxes (A, B, C) */}
           {activeNav === 'amounts' && (
             <div className="space-y-6">
               <div>
@@ -241,27 +284,74 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                   Amounts
                 </h2>
                 <p className="text-sm text-zinc-400 mt-0.5">
-                  Balances for {formatDisplayDate(selectedDate)} (Amount with Sharwan auto-syncs from Calculations Grand Total).
+                  Balances for {formatDisplayDate(selectedDate)} — synced automatically with Staff Portal &amp; Calculations.
                 </p>
               </div>
 
               {loading ? (
                 <div className="gym-card rounded-xl p-12 flex items-center justify-center gap-2 text-sm text-zinc-400">
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
                   <span>Loading balances...</span>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* A. Received by Sharwan (Read-only, auto-updated when request accepted) */}
+                  <div className="gym-card rounded-2xl p-6 space-y-3 border border-blue-400/30 bg-blue-500/[0.04]">
+                    <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
+                      Received by Sharwan
+                    </p>
+                    <p className="text-3xl font-bold font-mono text-white">
+                      {parsedRecToday.toFixed(2)} RM
+                    </p>
+                    <p className="text-xs text-zinc-400 font-mono">
+                      Yesterday Received by Sharwan: {parsedRecYest.toFixed(2)} RM
+                    </p>
+
+                    {pendingReq && pendingReq.status === 'pending' && (
+                      <div className="mt-3 p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 space-y-2">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+                          <Clock className="w-3.5 h-3.5" />
+                          <span>Pending Request: {pendingReq.amount.toFixed(2)} RM</span>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={approving}
+                          onClick={() => handleApproveRequest(pendingReq.id)}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-bold text-zinc-950 bg-emerald-400 hover:bg-emerald-300 rounded-lg cursor-pointer"
+                        >
+                          {approving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                          <span>Approve Request</span>
+                        </button>
+                      </div>
+                    )}
+
+                    {pendingReq && pendingReq.status === 'approved' && (
+                      <p className="text-[11px] text-emerald-400 font-medium">
+                        ✓ Request of {pendingReq.amount.toFixed(2)} RM approved
+                      </p>
+                    )}
+
+                    {pendingReq && pendingReq.status === 'expired' && (
+                      <p className="text-[11px] text-red-400 font-medium">
+                        Expired at midnight — moved to Amount with Staff
+                      </p>
+                    )}
+                  </div>
+
+                  {/* B. Amount with Staff (Editable by Sharwan only) */}
                   <div className="gym-card rounded-2xl p-6 space-y-3 border border-sky-400/30 bg-sky-500/[0.04]">
-                    <p className="text-xs font-semibold uppercase tracking-wider text-sky-300">
+                    <p className="text-xs font-bold uppercase tracking-wider text-sky-300">
                       Amount with Staff
                     </p>
                     <p className="text-3xl font-bold font-mono text-white">
-                      {formatPKR(parsedStaff)}
+                      {parsedStaff.toFixed(2)} RM
+                    </p>
+                    <p className="text-xs text-zinc-400 font-mono">
+                      Yesterday Amount with Staff: {yesterdayAmountWithStaff.toFixed(2)} RM
                     </p>
                     <div className="pt-2">
                       <label htmlFor="sh-amt-staff" className="block text-[11px] text-zinc-400 mb-1">
-                        Update Amount with Staff (RM)
+                        Transfer / Set Amount with Staff (RM)
                       </label>
                       <div className="flex gap-2">
                         <input
@@ -270,13 +360,13 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                           step="0.01"
                           value={amountWithStaff}
                           onChange={(e) => setAmountWithStaff(e.target.value)}
-                          className="flex-1 px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white"
+                          className="flex-1 min-w-0 px-3 py-2 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white"
                         />
                         <button
                           type="button"
                           disabled={saving}
                           onClick={() => handleSave()}
-                          className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 rounded-xl cursor-pointer"
+                          className="px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 rounded-xl cursor-pointer shrink-0"
                         >
                           Save
                         </button>
@@ -284,6 +374,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                     </div>
                   </div>
 
+                  {/* C. Amount with Sharwan (Read-only, auto-synced from Calculations Grand Total) */}
                   <div
                     className={`gym-card rounded-2xl p-6 space-y-3 border ${
                       grandTotal < 0
@@ -292,7 +383,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                     }`}
                   >
                     <p
-                      className={`text-xs font-semibold uppercase tracking-wider ${
+                      className={`text-xs font-bold uppercase tracking-wider ${
                         grandTotal < 0 ? 'text-red-300' : 'text-emerald-300'
                       }`}
                     >
@@ -303,10 +394,13 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                         grandTotal < 0 ? 'text-red-400' : 'text-emerald-400'
                       }`}
                     >
-                      {formatPKR(grandTotal)}
+                      {grandTotal.toFixed(2)} RM
                     </p>
-                    <p className="text-xs text-zinc-400">
-                      Automatically synced with Calculations Grand Total (including negative values).
+                    <p className="text-xs text-zinc-400 font-mono">
+                      Yesterday Amount with Sharwan: {parsedYesterdaySharwan.toFixed(2)} RM
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      Auto-synced from Calculations Grand Total (including negative values).
                     </p>
                   </div>
                 </div>
@@ -314,6 +408,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
             </div>
           )}
 
+          {/* CALCULATIONS TAB (Exact table from Image 5) */}
           {activeNav === 'calculations' && (
             <div className="space-y-6">
               <div>
@@ -327,15 +422,43 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
 
               {loading ? (
                 <div className="gym-card rounded-xl p-12 flex items-center justify-center gap-2 text-sm text-zinc-400">
-                  <Loader2 className="w-5 h-5 animate-spin" />
+                  <Loader2 className="w-5 h-5 animate-spin text-sky-400" />
                   <span>Loading calculations...</span>
                 </div>
               ) : (
                 <form onSubmit={handleSave} className="space-y-5">
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="gym-card rounded-xl p-4 space-y-2">
-                      <label htmlFor="sh-yesterday" className="block text-xs font-semibold text-zinc-300">
-                        Yesterday Amount with Sharwan (RM)
+                    <div className="gym-card rounded-xl p-4 space-y-2 border border-emerald-400/20">
+                      <label htmlFor="sh-rec-yest" className="block text-xs font-semibold text-emerald-300">
+                        Received by Sharwan Yesterday (Add)
+                      </label>
+                      <input
+                        id="sh-rec-yest"
+                        type="number"
+                        step="0.01"
+                        value={receivedYesterday}
+                        onChange={(e) => setReceivedYesterday(e.target.value)}
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                      />
+                    </div>
+
+                    <div className="gym-card rounded-xl p-4 space-y-2 border border-emerald-400/20">
+                      <label htmlFor="sh-rec-today" className="block text-xs font-semibold text-emerald-300">
+                        Received by Sharwan Today (Add — from Approved Request)
+                      </label>
+                      <input
+                        id="sh-rec-today"
+                        type="number"
+                        step="0.01"
+                        readOnly
+                        value={receivedToday}
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18]/70 border border-blue-400/15 rounded-xl text-emerald-300 cursor-not-allowed"
+                      />
+                    </div>
+
+                    <div className="gym-card rounded-xl p-4 space-y-2 border border-blue-400/20">
+                      <label htmlFor="sh-yesterday" className="block text-xs font-semibold text-sky-300">
+                        Yesterday Amount with Sharwan (Previous Balance Adjust)
                       </label>
                       <input
                         id="sh-yesterday"
@@ -347,23 +470,9 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                       />
                     </div>
 
-                    <div className="gym-card rounded-xl p-4 space-y-2">
-                      <label htmlFor="sh-today" className="block text-xs font-semibold text-zinc-300">
-                        Today Amount with Sharwan (RM)
-                      </label>
-                      <input
-                        id="sh-today"
-                        type="number"
-                        step="0.01"
-                        value={todayAmount}
-                        onChange={(e) => setTodayAmount(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
-                      />
-                    </div>
-
-                    <div className="gym-card rounded-xl p-4 space-y-2">
-                      <label htmlFor="sh-staff" className="block text-xs font-semibold text-zinc-300">
-                        Amount with Staff (RM)
+                    <div className="gym-card rounded-xl p-4 space-y-2 border border-red-500/25 bg-red-500/[0.03]">
+                      <label htmlFor="sh-staff" className="block text-xs font-semibold text-red-300">
+                        Amount with Staff — Transferred to Staff (Minus)
                       </label>
                       <input
                         id="sh-staff"
@@ -371,7 +480,7 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                         step="0.01"
                         value={amountWithStaff}
                         onChange={(e) => setAmountWithStaff(e.target.value)}
-                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-blue-400/20 rounded-xl text-white focus:outline-none focus:border-blue-400"
+                        className="w-full px-3.5 py-2.5 text-sm font-mono bg-[#060B18] border border-red-500/25 rounded-xl text-white focus:outline-none focus:border-red-400"
                       />
                     </div>
 
@@ -395,26 +504,28 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                       <p className="text-[11px] text-zinc-400">Not added or subtracted from Grand Total</p>
                     </div>
 
-                    <div className="gym-card rounded-xl p-4 space-y-2 border border-red-500/25 bg-red-500/[0.03]">
+                    <div className="md:col-span-2 gym-card rounded-xl p-4 space-y-2 border border-red-500/25 bg-red-500/[0.03]">
                       <label htmlFor="sh-exp" className="block text-xs font-semibold text-red-300">
                         Sharwan Expense (RM — Minus)
                       </label>
-                      <input
-                        id="sh-exp"
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={sharwanExpense}
-                        onChange={(e) => setSharwanExpense(e.target.value)}
-                        className="w-full px-3.5 py-2 text-sm font-mono bg-[#060B18] border border-red-500/25 rounded-xl text-white focus:outline-none focus:border-red-400"
-                      />
-                      <input
-                        type="text"
-                        value={expenseNote}
-                        onChange={(e) => setExpenseNote(e.target.value)}
-                        placeholder="Expense note (optional)"
-                        className="w-full px-3 py-1.5 text-xs bg-[#060B18] border border-blue-400/15 rounded-lg text-white placeholder:text-zinc-500"
-                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <input
+                          id="sh-exp"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={sharwanExpense}
+                          onChange={(e) => setSharwanExpense(e.target.value)}
+                          className="w-full px-3.5 py-2 text-sm font-mono bg-[#060B18] border border-red-500/25 rounded-xl text-white focus:outline-none focus:border-red-400"
+                        />
+                        <input
+                          type="text"
+                          value={expenseNote}
+                          onChange={(e) => setExpenseNote(e.target.value)}
+                          placeholder="Expense note (optional)"
+                          className="w-full px-3 py-2 text-xs bg-[#060B18] border border-blue-400/15 rounded-xl text-white placeholder:text-zinc-500"
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -435,17 +546,17 @@ export function SharwanPortalPage({ onExitPortal, onNotify }: SharwanPortalPageP
                           grandTotal < 0 ? 'text-red-400' : 'text-emerald-400'
                         }`}
                       >
-                        {formatPKR(grandTotal)}
+                        {grandTotal.toFixed(2)} RM
                       </p>
-                      <p className="text-[11px] text-zinc-400 mt-1 font-mono">
-                        {formatPKR(parsedYesterday)} + {formatPKR(parsedToday)} + {formatPKR(parsedStaff)} − {formatPKR(drinksWaterCash)} − {formatPKR(parsedExpense)}
+                      <p className="text-[11px] text-zinc-400 mt-1 font-mono break-all">
+                        ({parsedRecYest.toFixed(2)} + {parsedRecToday.toFixed(2)} + {parsedYesterdaySharwan.toFixed(2)}) − {parsedStaff.toFixed(2)} − {drinksWaterCash.toFixed(2)} − {parsedExpense.toFixed(2)}
                       </p>
                     </div>
 
                     <button
                       type="submit"
                       disabled={saving}
-                      className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-xl shadow-md shadow-blue-600/25 cursor-pointer disabled:opacity-50"
+                      className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-sky-500 hover:from-blue-500 hover:to-sky-400 rounded-xl shadow-md shadow-blue-600/25 cursor-pointer disabled:opacity-50 shrink-0"
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                       <span>Save Calculation</span>

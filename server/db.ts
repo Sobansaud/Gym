@@ -109,10 +109,12 @@ export async function ensureSchema(): Promise<void> {
       id SERIAL PRIMARY KEY,
       staff_name VARCHAR(100) NOT NULL,
       phone VARCHAR(24) NOT NULL,
-      amount INTEGER NOT NULL CHECK (amount >= 0),
+      amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
       payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE staff_payments ALTER COLUMN amount TYPE NUMERIC(10, 2) USING amount::numeric(10, 2);
 
     CREATE INDEX IF NOT EXISTS idx_staff_payments_date ON staff_payments(payment_date);
 
@@ -190,8 +192,41 @@ export async function ensureSchema(): Promise<void> {
       sharwan_expense NUMERIC(10, 2) NOT NULL DEFAULT 0,
       expense_note VARCHAR(200) NOT NULL DEFAULT '',
       grand_total NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      received_today NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      received_yesterday NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      yesterday_amount_with_staff NUMERIC(10, 2) NOT NULL DEFAULT 0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    ALTER TABLE sharwan_records ADD COLUMN IF NOT EXISTS received_today NUMERIC(10, 2) NOT NULL DEFAULT 0;
+    ALTER TABLE sharwan_records ADD COLUMN IF NOT EXISTS received_yesterday NUMERIC(10, 2) NOT NULL DEFAULT 0;
+    ALTER TABLE sharwan_records ADD COLUMN IF NOT EXISTS yesterday_amount_with_staff NUMERIC(10, 2) NOT NULL DEFAULT 0;
+
+    CREATE TABLE IF NOT EXISTS cash_handover_requests (
+      id SERIAL PRIMARY KEY,
+      request_date DATE UNIQUE NOT NULL,
+      amount NUMERIC(10, 2) NOT NULL DEFAULT 0,
+      status VARCHAR(16) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'expired')),
+      requested_by VARCHAR(32) NOT NULL DEFAULT 'staff',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      resolved_at TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id SERIAL PRIMARY KEY,
+      actor_role VARCHAR(16) NOT NULL CHECK (actor_role IN ('staff', 'sharwan')),
+      action VARCHAR(16) NOT NULL CHECK (action IN ('create', 'update', 'delete')),
+      entity_type VARCHAR(64) NOT NULL,
+      entity_id VARCHAR(64) NOT NULL DEFAULT '',
+      summary VARCHAR(300) NOT NULL,
+      previous_data JSONB,
+      new_data JSONB,
+      log_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      undone BOOLEAN NOT NULL DEFAULT FALSE,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_audit_logs_date ON audit_logs(log_date);
   `);
 
   // One-time migration: shift legacy auto-expired members into Inactive

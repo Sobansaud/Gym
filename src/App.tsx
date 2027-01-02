@@ -42,6 +42,7 @@ import { PaymentsPage } from './pages/PaymentsPage';
 import { PaymentDatePage } from './pages/PaymentDatePage';
 import { GrandTotalPage } from './pages/GrandTotalPage';
 import { StockPage } from './pages/StockPage';
+import { ChangesMadeTodayPage } from './pages/ChangesMadeTodayPage';
 import { SharwanPortalPage } from './pages/SharwanPortalPage';
 import { MemberProfilePage } from './pages/MemberProfilePage';
 
@@ -81,9 +82,7 @@ function GymManagementShell({
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [preselectedPayMemberId, setPreselectedPayMemberId] = useState<string | null>(null);
   const [memberToEdit, setMemberToEdit] = useState<Member | null>(null);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth < 1024
-  );
+  const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
   const [members, setMembers] = useState<Member[]>([]);
   const [membersLoading, setMembersLoading] = useState(true);
@@ -172,6 +171,23 @@ function GymManagementShell({
   );
 
   const navigateTo = (section: NavSection) => {
+    // Always open the selected page on its FIRST tab option
+    if (section === 'members-hub') {
+      setMemberToEdit(null);
+      setHubTab('add-member');
+    } else if (section === 'members-directory') {
+      setDirectoryTab('total-members');
+    } else if (section === 'attendance-section') {
+      setAttendanceTab('members-attendance');
+    } else if (section === 'payments-section') {
+      setPaymentsTab('members-cash');
+    } else if (section === 'payment-date-section') {
+      setPaymentDateTab('tomorrow');
+    } else if (section === 'grand-total-section') {
+      setGrandTotalTab('yesterday-staff-pay');
+    } else if (section === 'stock-section') {
+      setStockTab('current-stock');
+    }
     setActiveNav(section);
   };
 
@@ -209,6 +225,7 @@ function GymManagementShell({
     'payment-date-section': 'Membership Date',
     'grand-total-section': 'Grand Total',
     'stock-section': 'Stock',
+    'changes-today-section': 'Changes Made Today',
     'member-profile': 'Member Profile & Calendar',
   };
 
@@ -352,6 +369,10 @@ function GymManagementShell({
               onTabChange={setStockTab}
               onNotify={notify}
             />
+          )}
+
+          {activeNav === 'changes-today-section' && role === 'admin' && (
+            <ChangesMadeTodayPage onNotify={notify} />
           )}
 
           {activeNav === 'member-profile' && (

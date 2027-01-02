@@ -10,6 +10,7 @@ export type NavSection =
   | 'payment-date-section'
   | 'grand-total-section'
   | 'stock-section'
+  | 'changes-today-section'
   | 'member-profile';
 
 export type StockTab =
@@ -312,4 +313,27 @@ export interface ToastMessage {
   type: 'success' | 'error' | 'info' | 'warning';
   title: string;
   message?: string;
+}
+
+export interface AuditLogRecord {
+  id: number;
+  actorRole: 'staff' | 'sharwan';
+  action: 'create' | 'update' | 'delete';
+  entityType: string;
+  entityId: string;
+  summary: string;
+  previousData: unknown;
+  newData: unknown;
+  logDate: string;
+  undone: boolean;
+  createdAt: string;
+}
+
+export interface CashHandoverRequest {
+  id: number;
+  requestDate: string;
+  amount: number;
+  status: 'pending' | 'approved' | 'expired';
+  requestedBy: string;
+  createdAt: string;
 }

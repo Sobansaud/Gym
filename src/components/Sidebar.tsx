@@ -1,4 +1,4 @@
-import { CalendarCheck, CalendarClock, Coins, Database, LogOut, Package, UserPlus, Users, Wallet, X } from 'lucide-react';
+import { CalendarCheck, CalendarClock, Coins, Database, History, LogOut, Package, UserPlus, Users, Wallet, X } from 'lucide-react';
 import { NavSection, UserRole } from '../types/gym';
 
 interface SidebarProps {
@@ -66,6 +66,15 @@ export function Sidebar({
       label: 'Stock',
       icon: Package,
     },
+    ...(role === 'admin'
+      ? [
+          {
+            id: 'changes-today-section' as NavSection,
+            label: 'Changes Made Today',
+            icon: History,
+          },
+        ]
+      : []),
   ];
 
   const isSelected = (id: NavSection) => {

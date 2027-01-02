@@ -1487,12 +1487,12 @@ app.get('/api/staff-payments', async (req, res) => {
   }
 });
 
-// Add staff payment
+// Add staff payment (supports decimals/cents)
 app.post('/api/staff-payments', async (req, res) => {
   const { staffName, phone, amount, paymentDate } = req.body;
   const name = String(staffName || '').trim();
   const phoneStr = String(phone || '').trim();
-  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
   const date = paymentDate || new Date().toISOString().slice(0, 10);
 
   if (!name || !phoneStr) {
@@ -1513,13 +1513,13 @@ app.post('/api/staff-payments', async (req, res) => {
   }
 });
 
-// Update staff payment
+// Update staff payment (supports decimals/cents)
 app.put('/api/staff-payments/:id', async (req, res) => {
   const id = Number(req.params.id);
   const { staffName, phone, amount } = req.body;
   const name = String(staffName || '').trim();
   const phoneStr = String(phone || '').trim();
-  const amt = Math.max(0, Math.round(Number(amount) || 0));
+  const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
 
   if (!name || !phoneStr) {
     res.status(400).json({ error: 'Staff name and phone number are required.' });
@@ -2052,6 +2052,208 @@ app.post('/api/backup/import', async (req, res) => {
   }
 });
 
+const STAFF_DAILY_EDIT_LIMIT = 5;
+
+async function logAudit(params: {
+  actorRole: 'staff' | 'sharwan';
+  action: 'create' | 'update' | 'delete';
+  entityType: string;
+  entityId?: string | number;
+  summary: string;
+  previousData?: unknown;
+  newData?: unknown;
+}) {
+  try {
+    await pool.query(
+      `INSERT INTO audit_logs (actor_role, action, entity_type, entity_id, summary, previous_data, new_data, log_date)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_DATE)`,
+      [
+        params.actorRole,
+        params.action,
+        params.entityType,
+        String(params.entityId ?? ''),
+        params.summary.slice(0, 300),
+        params.previousData ? JSON.stringify(params.previousData) : null,
+        params.newData ? JSON.stringify(params.newData) : null,
+      ]
+    );
+  } catch {
+    // non-fatal audit logging
+  }
+}
+
+async function expireOverdueCashRequests(todayStr: string) {
+  // Any pending request from a previous day automatically expires at midnight
+  // and its amount is added into that day's Amount with Staff.
+  const expiredRes = await pool.query(
+    `UPDATE cash_handover_requests
+     SET status = 'expired', resolved_at = NOW()
+     WHERE status = 'pending' AND request_date < $1
+     RETURNING id, request_date, amount`,
+    [todayStr]
+  );
+  for (const r of expiredRes.rows) {
+    const rDate = r.request_date instanceof Date ? r.request_date.toISOString().slice(0, 10) : String(r.request_date).slice(0, 10);
+    const amt = Number(r.amount || 0);
+    await pool.query(
+      `INSERT INTO sharwan_records (record_date, amount_with_staff, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (record_date) DO UPDATE SET
+         amount_with_staff = sharwan_records.amount_with_staff + EXCLUDED.amount_with_staff,
+         updated_at = NOW()`,
+      [rDate, amt]
+    );
+  }
+}
+
+// Staff daily edit limit status
+app.get('/api/staff/edit-limit', async (_req, res) => {
+  try {
+    const r = await pool.query(
+      `SELECT COUNT(*)::int AS cnt FROM audit_logs
+       WHERE actor_role = 'staff' AND log_date = CURRENT_DATE AND undone = FALSE`
+    );
+    const count = Number(r.rows[0]?.cnt ?? 0);
+    res.json({
+      count,
+      limit: STAFF_DAILY_EDIT_LIMIT,
+      remaining: Math.max(0, STAFF_DAILY_EDIT_LIMIT - count),
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Audit logs for Admin ("Changes Made Today")
+app.get('/api/audit-logs', async (req, res) => {
+  const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
+  const actor = String(req.query.actor || '');
+  try {
+    const result = actor === 'staff' || actor === 'sharwan'
+      ? await pool.query(
+          `SELECT * FROM audit_logs WHERE log_date = $1 AND actor_role = $2 ORDER BY created_at DESC`,
+          [dateStr, actor]
+        )
+      : await pool.query(
+          `SELECT * FROM audit_logs WHERE log_date = $1 ORDER BY created_at DESC`,
+          [dateStr]
+        );
+    res.json(
+      result.rows.map((r) => ({
+        id: Number(r.id),
+        actorRole: r.actor_role as 'staff' | 'sharwan',
+        action: r.action as 'create' | 'update' | 'delete',
+        entityType: r.entity_type as string,
+        entityId: (r.entity_id as string) || '',
+        summary: r.summary as string,
+        previousData: r.previous_data,
+        newData: r.new_data,
+        logDate: r.log_date instanceof Date ? r.log_date.toISOString().slice(0, 10) : String(r.log_date).slice(0, 10),
+        undone: Boolean(r.undone),
+        createdAt: new Date(r.created_at as string).toISOString(),
+      }))
+    );
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Admin Undo for any logged change by Staff or Sharwan
+app.post('/api/audit-logs/:id/undo', async (req, res) => {
+  const id = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const logRes = await client.query('SELECT * FROM audit_logs WHERE id = $1', [id]);
+    if (!logRes.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Audit log not found.' });
+      return;
+    }
+    const log = logRes.rows[0];
+    if (log.undone) {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: 'This change has already been undone.' });
+      return;
+    }
+
+    const entity = String(log.entity_type || '');
+    const prev = log.previous_data as Record<string, unknown> | null;
+    const entityId = String(log.entity_id || '');
+
+    if (entity === 'sharwan_record' && prev && entityId) {
+      await client.query(
+        `INSERT INTO sharwan_records (
+          record_date, yesterday_amount, today_amount, amount_with_staff,
+          sharwan_expense, expense_note, grand_total,
+          received_today, received_yesterday, yesterday_amount_with_staff, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
+        ON CONFLICT (record_date) DO UPDATE SET
+          yesterday_amount = EXCLUDED.yesterday_amount,
+          today_amount = EXCLUDED.today_amount,
+          amount_with_staff = EXCLUDED.amount_with_staff,
+          sharwan_expense = EXCLUDED.sharwan_expense,
+          expense_note = EXCLUDED.expense_note,
+          grand_total = EXCLUDED.grand_total,
+          received_today = EXCLUDED.received_today,
+          received_yesterday = EXCLUDED.received_yesterday,
+          yesterday_amount_with_staff = EXCLUDED.yesterday_amount_with_staff,
+          updated_at = NOW()`,
+        [
+          entityId,
+          Number(prev.yesterday_amount || 0),
+          Number(prev.today_amount || 0),
+          Number(prev.amount_with_staff || 0),
+          Number(prev.sharwan_expense || 0),
+          String(prev.expense_note || ''),
+          Number(prev.grand_total || 0),
+          Number(prev.received_today || 0),
+          Number(prev.received_yesterday || 0),
+          Number(prev.yesterday_amount_with_staff || 0),
+        ]
+      );
+    } else if (entity === 'cash_handover_request' && entityId) {
+      await client.query(
+        `UPDATE cash_handover_requests SET status = 'pending', resolved_at = NULL WHERE id = $1`,
+        [Number(entityId)]
+      );
+      if (prev && prev.record_date) {
+        await client.query(
+          `UPDATE sharwan_records SET received_today = $2, updated_at = NOW() WHERE record_date = $1`,
+          [String(prev.record_date), Number(prev.received_today || 0)]
+        );
+      }
+    } else if (log.action === 'create' && entityId) {
+      if (entity === 'member') await client.query('DELETE FROM members WHERE member_id = $1', [entityId]);
+      else if (entity === 'expense') await client.query('DELETE FROM expenses WHERE id = $1', [Number(entityId)]);
+      else if (entity === 'walk_in') await client.query('DELETE FROM walk_in_customers WHERE id = $1', [Number(entityId)]);
+      else if (entity === 'beverage_sale') await client.query('DELETE FROM beverage_sales WHERE id = $1', [Number(entityId)]);
+      else if (entity === 'member_payment') await client.query('DELETE FROM member_payments WHERE id = $1', [Number(entityId)]);
+    } else if (log.action === 'update' && prev && entityId) {
+      if (entity === 'expense') {
+        await client.query(
+          'UPDATE expenses SET description = $2, amount = $3 WHERE id = $1',
+          [Number(entityId), String(prev.description || ''), Number(prev.amount || 0)]
+        );
+      } else if (entity === 'walk_in') {
+        await client.query(
+          'UPDATE walk_in_customers SET customer_name = $2, phone = $3, amount = $4 WHERE id = $1',
+          [Number(entityId), String(prev.customer_name || ''), String(prev.phone || ''), Number(prev.amount || 0)]
+        );
+      }
+    }
+
+    await client.query('UPDATE audit_logs SET undone = TRUE WHERE id = $1', [id]);
+    await client.query('COMMIT');
+    res.json({ ok: true, undone: true });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
 // Sharwan Portal endpoints
 app.get('/api/sharwan', async (req, res) => {
   const dateStr = String(req.query.date || new Date().toISOString().slice(0, 10));
@@ -2060,14 +2262,29 @@ app.get('/api/sharwan', async (req, res) => {
   const yesterdayStr = `${prevDt.getFullYear()}-${String(prevDt.getMonth() + 1).padStart(2, '0')}-${String(prevDt.getDate()).padStart(2, '0')}`;
 
   try {
-    const [curRes, prevRes, bevRes] = await Promise.all([
+    await expireOverdueCashRequests(new Date().toISOString().slice(0, 10));
+
+    const [curRes, prevRes, bevRes, reqRes, mpCashRes, wiCashRes, staffCashRes] = await Promise.all([
       pool.query('SELECT * FROM sharwan_records WHERE record_date = $1', [dateStr]),
-      pool.query('SELECT grand_total FROM sharwan_records WHERE record_date = $1', [yesterdayStr]),
+      pool.query('SELECT * FROM sharwan_records WHERE record_date = $1', [yesterdayStr]),
       pool.query(
         `SELECT payment_method, COALESCE(SUM(amount), 0)::numeric AS total
          FROM beverage_sales
          WHERE sale_date = $1 AND category IN ('Water', 'Drinks')
          GROUP BY payment_method`,
+        [dateStr]
+      ),
+      pool.query('SELECT * FROM cash_handover_requests WHERE request_date = $1', [dateStr]),
+      pool.query(
+        `SELECT COALESCE(SUM(amount), 0)::numeric AS total FROM member_payments WHERE payment_date = $1 AND payment_method = 'Cash'`,
+        [dateStr]
+      ),
+      pool.query(
+        `SELECT COALESCE(SUM(amount), 0)::numeric AS total FROM walk_in_customers WHERE visit_date = $1 AND payment_method = 'Cash'`,
+        [dateStr]
+      ),
+      pool.query(
+        `SELECT COALESCE(SUM(amount), 0)::numeric AS total FROM beverage_sales WHERE sale_date = $1 AND payment_method = 'Cash'`,
         [dateStr]
       ),
     ]);
@@ -2079,31 +2296,65 @@ app.get('/api/sharwan', async (req, res) => {
       else drinksWaterCash = Number(r.total || 0);
     });
 
-    const autoYesterdayAmount = prevRes.rowCount ? Number(prevRes.rows[0].grand_total || 0) : 0;
+    const cashGrandTotal =
+      Math.round(
+        (Number(mpCashRes.rows[0]?.total || 0) +
+          Number(wiCashRes.rows[0]?.total || 0) +
+          Number(staffCashRes.rows[0]?.total || 0)) *
+          100
+      ) / 100;
+
+    const prevRow = prevRes.rows[0];
+    const autoYesterdayAmount = prevRow ? Number(prevRow.grand_total || 0) : 0;
+    const autoYesterdayReceived = prevRow ? Number(prevRow.received_today || 0) : 0;
+    const autoYesterdayStaff = prevRow ? Number(prevRow.amount_with_staff || 0) : 0;
+
     const row = curRes.rows[0];
-    const yesterdayAmount = row ? Number(row.yesterday_amount || 0) : autoYesterdayAmount;
-    const todayAmount = row ? Number(row.today_amount || 0) : 0;
-    const amountWithStaff = row ? Number(row.amount_with_staff || 0) : 0;
-    const sharwanExpense = row ? Number(row.sharwan_expense || 0) : 0;
+    const yesterdayAmount = row ? Number(row.yesterday_amount ?? autoYesterdayAmount) : autoYesterdayAmount;
+    const receivedYesterday = row ? Number(row.received_yesterday ?? autoYesterdayReceived) : autoYesterdayReceived;
+    const receivedToday = row ? Number(row.received_today ?? 0) : 0;
+    const yesterdayAmountWithStaff = row ? Number(row.yesterday_amount_with_staff ?? autoYesterdayStaff) : autoYesterdayStaff;
+    const amountWithStaff = row ? Number(row.amount_with_staff ?? 0) : 0;
+    const sharwanExpense = row ? Number(row.sharwan_expense ?? 0) : 0;
     const expenseNote = row ? String(row.expense_note || '') : '';
+
+    // Calculations Formula (per Image 5):
+    // Grand Total = ReceivedYesterday + ReceivedToday + YesterdayAmountWithSharwan - AmountWithStaff - DrinksWaterCash - SharwanExpense
     const grandTotal =
       Math.round(
-        (yesterdayAmount + todayAmount + amountWithStaff - drinksWaterCash - sharwanExpense) * 100
+        (receivedYesterday + receivedToday + yesterdayAmount - amountWithStaff - drinksWaterCash - sharwanExpense) * 100
       ) / 100;
+
+    const reqRow = reqRes.rows[0] || null;
+    const handoverRequest = reqRow
+      ? {
+          id: Number(reqRow.id),
+          requestDate: reqRow.request_date instanceof Date ? reqRow.request_date.toISOString().slice(0, 10) : String(reqRow.request_date).slice(0, 10),
+          amount: Number(reqRow.amount || 0),
+          status: reqRow.status as 'pending' | 'approved' | 'expired',
+          requestedBy: String(reqRow.requested_by || 'staff'),
+          createdAt: new Date(reqRow.created_at as string).toISOString(),
+        }
+      : null;
 
     res.json({
       date: dateStr,
       yesterdayDate: yesterdayStr,
       autoYesterdayAmount,
       yesterdayAmount,
-      todayAmount,
+      receivedBySharwanYesterday: receivedYesterday,
+      receivedBySharwanToday: receivedToday,
+      yesterdayAmountWithStaff,
       amountWithStaff,
+      todayAmount: receivedToday,
       drinksWaterCash,
       drinksWaterScan,
       sharwanExpense,
       expenseNote,
       grandTotal,
       amountWithSharwan: grandTotal,
+      cashGrandTotal,
+      handoverRequest,
       saved: Boolean(row),
     });
   } catch (err) {
@@ -2111,25 +2362,143 @@ app.get('/api/sharwan', async (req, res) => {
   }
 });
 
+// Staff sends Cash Grand Total handover request to Sharwan
+app.post('/api/sharwan/request', async (req, res) => {
+  const { date, amount, requestedBy = 'staff' } = req.body || {};
+  const dateStr = String(date || new Date().toISOString().slice(0, 10));
+  const amt = Math.max(0, Math.round((Number(amount) || 0) * 100) / 100);
+
+  try {
+    const existing = await pool.query(
+      'SELECT * FROM cash_handover_requests WHERE request_date = $1',
+      [dateStr]
+    );
+    if (existing.rowCount && existing.rows[0].status === 'approved') {
+      res.status(400).json({ error: 'Today’s request has already been approved by Sharwan.' });
+      return;
+    }
+
+    const result = await pool.query(
+      `INSERT INTO cash_handover_requests (request_date, amount, status, requested_by, created_at)
+       VALUES ($1, $2, 'pending', $3, NOW())
+       ON CONFLICT (request_date) DO UPDATE SET
+         amount = EXCLUDED.amount,
+         status = 'pending',
+         requested_by = EXCLUDED.requested_by,
+         created_at = NOW(),
+         resolved_at = NULL
+       RETURNING *`,
+      [dateStr, amt, String(requestedBy)]
+    );
+
+    await logAudit({
+      actorRole: 'staff',
+      action: 'create',
+      entityType: 'cash_handover_request',
+      entityId: result.rows[0].id,
+      summary: `Sent Cash Grand Total handover request (${amt.toFixed(2)} RM) to Sharwan for ${dateStr}`,
+      newData: { amount: amt, requestDate: dateStr },
+    });
+
+    const r = result.rows[0];
+    res.status(201).json({
+      id: Number(r.id),
+      requestDate: dateStr,
+      amount: Number(r.amount),
+      status: r.status,
+      requestedBy: r.requested_by,
+    });
+  } catch (err) {
+    res.status(500).json({ error: (err as Error).message });
+  }
+});
+
+// Sharwan approves Cash Grand Total request before midnight
+app.post('/api/sharwan/request/:id/approve', async (req, res) => {
+  const id = Number(req.params.id);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const reqRes = await client.query('SELECT * FROM cash_handover_requests WHERE id = $1', [id]);
+    if (!reqRes.rowCount) {
+      await client.query('ROLLBACK');
+      res.status(404).json({ error: 'Request not found.' });
+      return;
+    }
+    const r = reqRes.rows[0];
+    if (r.status !== 'pending') {
+      await client.query('ROLLBACK');
+      res.status(400).json({ error: `Request is already ${r.status}.` });
+      return;
+    }
+
+    const rDate = r.request_date instanceof Date ? r.request_date.toISOString().slice(0, 10) : String(r.request_date).slice(0, 10);
+    const amt = Number(r.amount || 0);
+
+    const prevSharwan = await client.query('SELECT * FROM sharwan_records WHERE record_date = $1', [rDate]);
+    const prevReceived = prevSharwan.rowCount ? Number(prevSharwan.rows[0].received_today || 0) : 0;
+
+    await client.query(
+      `UPDATE cash_handover_requests SET status = 'approved', resolved_at = NOW() WHERE id = $1`,
+      [id]
+    );
+
+    const nextReceived = Math.round((prevReceived + amt) * 100) / 100;
+    await client.query(
+      `INSERT INTO sharwan_records (record_date, received_today, updated_at)
+       VALUES ($1, $2, NOW())
+       ON CONFLICT (record_date) DO UPDATE SET
+         received_today = $2,
+         updated_at = NOW()`,
+      [rDate, nextReceived]
+    );
+
+    await logAudit({
+      actorRole: 'sharwan',
+      action: 'update',
+      entityType: 'cash_handover_request',
+      entityId: id,
+      summary: `Approved Cash handover request (${amt.toFixed(2)} RM) for ${rDate}`,
+      previousData: { record_date: rDate, received_today: prevReceived },
+      newData: { received_today: nextReceived, approvedAmount: amt },
+    });
+
+    await client.query('COMMIT');
+    res.json({ ok: true, approvedAmount: amt, receivedToday: nextReceived });
+  } catch (err) {
+    await client.query('ROLLBACK');
+    res.status(500).json({ error: (err as Error).message });
+  } finally {
+    client.release();
+  }
+});
+
 app.put('/api/sharwan', async (req, res) => {
   const {
     date,
-    yesterdayAmount = 0,
-    todayAmount = 0,
+    yesterdayAmount,
+    receivedBySharwanYesterday,
+    receivedBySharwanToday,
+    yesterdayAmountWithStaff,
     amountWithStaff = 0,
     sharwanExpense = 0,
     expenseNote = '',
+    actorRole = 'sharwan',
   } = req.body || {};
   const dateStr = String(date || new Date().toISOString().slice(0, 10));
 
   try {
-    const bevRes = await pool.query(
-      `SELECT payment_method, COALESCE(SUM(amount), 0)::numeric AS total
-       FROM beverage_sales
-       WHERE sale_date = $1 AND category IN ('Water', 'Drinks')
-       GROUP BY payment_method`,
-      [dateStr]
-    );
+    const [prevRes, bevRes] = await Promise.all([
+      pool.query('SELECT * FROM sharwan_records WHERE record_date = $1', [dateStr]),
+      pool.query(
+        `SELECT payment_method, COALESCE(SUM(amount), 0)::numeric AS total
+         FROM beverage_sales
+         WHERE sale_date = $1 AND category IN ('Water', 'Drinks')
+         GROUP BY payment_method`,
+        [dateStr]
+      ),
+    ]);
+    const prevRow = prevRes.rows[0] || null;
     let drinksWaterCash = 0;
     let drinksWaterScan = 0;
     bevRes.rows.forEach((r) => {
@@ -2137,19 +2506,23 @@ app.put('/api/sharwan', async (req, res) => {
       else drinksWaterCash = Number(r.total || 0);
     });
 
-    const yAmt = Math.round((Number(yesterdayAmount) || 0) * 100) / 100;
-    const tAmt = Math.round((Number(todayAmount) || 0) * 100) / 100;
-    const sAmt = Math.round((Number(amountWithStaff) || 0) * 100) / 100;
-    const eAmt = Math.max(0, Math.round((Number(sharwanExpense) || 0) * 100) / 100);
+    const round2 = (v: unknown) => Math.round((Number(v) || 0) * 100) / 100;
+    const yAmt = yesterdayAmount !== undefined ? round2(yesterdayAmount) : Number(prevRow?.yesterday_amount || 0);
+    const recYest = receivedBySharwanYesterday !== undefined ? round2(receivedBySharwanYesterday) : Number(prevRow?.received_yesterday || 0);
+    const recToday = receivedBySharwanToday !== undefined ? round2(receivedBySharwanToday) : Number(prevRow?.received_today || 0);
+    const yStaff = yesterdayAmountWithStaff !== undefined ? round2(yesterdayAmountWithStaff) : Number(prevRow?.yesterday_amount_with_staff || 0);
+    const sAmt = round2(amountWithStaff);
+    const eAmt = Math.max(0, round2(sharwanExpense));
     const note = String(expenseNote || '').trim().slice(0, 200);
-    const grandTotal =
-      Math.round((yAmt + tAmt + sAmt - drinksWaterCash - eAmt) * 100) / 100;
+
+    const grandTotal = round2(recYest + recToday + yAmt - sAmt - drinksWaterCash - eAmt);
 
     await pool.query(
       `INSERT INTO sharwan_records (
         record_date, yesterday_amount, today_amount, amount_with_staff,
-        sharwan_expense, expense_note, grand_total, updated_at
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,NOW())
+        sharwan_expense, expense_note, grand_total,
+        received_today, received_yesterday, yesterday_amount_with_staff, updated_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NOW())
       ON CONFLICT (record_date) DO UPDATE SET
         yesterday_amount = EXCLUDED.yesterday_amount,
         today_amount = EXCLUDED.today_amount,
@@ -2157,15 +2530,38 @@ app.put('/api/sharwan', async (req, res) => {
         sharwan_expense = EXCLUDED.sharwan_expense,
         expense_note = EXCLUDED.expense_note,
         grand_total = EXCLUDED.grand_total,
+        received_today = EXCLUDED.received_today,
+        received_yesterday = EXCLUDED.received_yesterday,
+        yesterday_amount_with_staff = EXCLUDED.yesterday_amount_with_staff,
         updated_at = NOW()`,
-      [dateStr, yAmt, tAmt, sAmt, eAmt, note, grandTotal]
+      [dateStr, yAmt, recToday, sAmt, eAmt, note, grandTotal, recToday, recYest, yStaff]
     );
+
+    if (actorRole === 'sharwan') {
+      await logAudit({
+        actorRole: 'sharwan',
+        action: prevRow ? 'update' : 'create',
+        entityType: 'sharwan_record',
+        entityId: dateStr,
+        summary: `Updated Sharwan calculations for ${dateStr}: Staff=${sAmt.toFixed(2)} RM, Expense=${eAmt.toFixed(2)} RM, Grand Total=${grandTotal.toFixed(2)} RM`,
+        previousData: prevRow,
+        newData: {
+          yesterday_amount: yAmt,
+          amount_with_staff: sAmt,
+          sharwan_expense: eAmt,
+          grand_total: grandTotal,
+        },
+      });
+    }
 
     res.json({
       date: dateStr,
       yesterdayAmount: yAmt,
-      todayAmount: tAmt,
+      receivedBySharwanYesterday: recYest,
+      receivedBySharwanToday: recToday,
+      yesterdayAmountWithStaff: yStaff,
       amountWithStaff: sAmt,
+      todayAmount: recToday,
       drinksWaterCash,
       drinksWaterScan,
       sharwanExpense: eAmt,

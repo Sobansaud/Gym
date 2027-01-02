@@ -123,15 +123,15 @@ export function validateMemberInput(input: MemberFormInput): string | null {
 }
 
 export function suggestNextMemberId(existingMembers: Member[]): string {
-  let maxNum = 100;
+  const used = new Set<number>();
   for (const m of existingMembers) {
     const match = m.memberId.match(/^MEM-(\d+)$/i);
-    if (match) {
-      const n = Number(match[1]);
-      if (n > maxNum) maxNum = n;
-    }
+    if (match) used.add(Number(match[1]));
   }
-  return `MEM-${maxNum + 1}`;
+  // Start from MEM-001 (lowest unused ID) without disturbing existing MEM-101+ records
+  let candidate = 1;
+  while (used.has(candidate)) candidate++;
+  return `MEM-${String(candidate).padStart(3, '0')}`;
 }
 
 export function subscribeMembers(
@@ -801,14 +801,26 @@ export interface SharwanPayload {
   yesterdayDate?: string;
   autoYesterdayAmount?: number;
   yesterdayAmount: number;
-  todayAmount: number;
+  receivedBySharwanYesterday: number;
+  receivedBySharwanToday: number;
+  yesterdayAmountWithStaff: number;
   amountWithStaff: number;
+  todayAmount: number;
   drinksWaterCash: number;
   drinksWaterScan: number;
   sharwanExpense: number;
   expenseNote: string;
   grandTotal: number;
   amountWithSharwan: number;
+  cashGrandTotal: number;
+  handoverRequest: {
+    id: number;
+    requestDate: string;
+    amount: number;
+    status: 'pending' | 'approved' | 'expired';
+    requestedBy: string;
+    createdAt: string;
+  } | null;
   saved: boolean;
 }
 
@@ -818,14 +830,69 @@ export async function fetchSharwanData(dateStr: string): Promise<SharwanPayload>
 
 export async function saveSharwanData(input: {
   date: string;
-  yesterdayAmount: number;
-  todayAmount: number;
+  yesterdayAmount?: number;
+  receivedBySharwanYesterday?: number;
+  receivedBySharwanToday?: number;
+  yesterdayAmountWithStaff?: number;
   amountWithStaff: number;
   sharwanExpense: number;
   expenseNote: string;
+  actorRole?: 'sharwan' | 'admin';
 }): Promise<SharwanPayload> {
   return apiJson<SharwanPayload>('/api/sharwan', {
     method: 'PUT',
     body: JSON.stringify(input),
   });
+}
+
+export async function submitSharwanRequest(input: {
+  date: string;
+  amount: number;
+  requestedBy?: string;
+}): Promise<{ id: number; requestDate: string; amount: number; status: string }> {
+  return apiJson('/api/sharwan/request', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export async function approveSharwanRequest(
+  id: number
+): Promise<{ ok: boolean; approvedAmount: number; receivedToday: number }> {
+  return apiJson(`/api/sharwan/request/${id}/approve`, { method: 'POST' });
+}
+
+export async function fetchStaffEditLimit(): Promise<{
+  count: number;
+  limit: number;
+  remaining: number;
+}> {
+  return apiJson('/api/staff/edit-limit');
+}
+
+export async function fetchAuditLogs(
+  dateStr: string,
+  actor?: 'staff' | 'sharwan'
+): Promise<
+  {
+    id: number;
+    actorRole: 'staff' | 'sharwan';
+    action: 'create' | 'update' | 'delete';
+    entityType: string;
+    entityId: string;
+    summary: string;
+    previousData: unknown;
+    newData: unknown;
+    logDate: string;
+    undone: boolean;
+    createdAt: string;
+  }[]
+> {
+  const qs = new URLSearchParams({ date: dateStr });
+  if (actor) qs.set('actor', actor);
+  return apiJson(`/api/audit-logs?${qs.toString()}`);
+}
+
+export async function undoAuditLog(id: number): Promise<{ ok: boolean; undone: boolean }> {
+  return apiJson(`/api/audit-logs/${id}/undo`, { method: 'POST' });
 }
